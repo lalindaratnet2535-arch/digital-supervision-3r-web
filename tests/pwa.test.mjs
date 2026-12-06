@@ -7,3 +7,5 @@ const html=readFileSync('dist/index.html','utf8');assert(html.includes('/digital
 console.log('PWA static checks passed: scoped manifest, PNG icons, font link, network-only navigation and offline notice')
 
 const nav=readFileSync('src/NavBar.tsx','utf8');assert(nav.includes('<svg'));assert(nav.includes('data-icon={t.icon}'));const app=readFileSync('src/App.tsx','utf8');assert(app.includes('<GuestNavigation/>'));assert(app.includes("label:'หน้าหลัก',icon:'home'"));assert(app.includes("label:'บัญชี',icon:'user'"));const css=readFileSync('src/styles.css','utf8');assert(css.includes('.dashboard > .bottom-nav,.guest-shell > .bottom-nav{display:flex'));assert(css.includes('env(safe-area-inset-bottom)'));console.log('Navigation static checks passed: inline SVG, guest and dashboard bars, safe area')
+
+assert(css.includes('(max-width:1366px) and (pointer:coarse)'));assert(css.includes('(max-width:1366px) and (display-mode:standalone)'));console.log('Tablet layout rules present: touch and installed app, portrait and landscape')
