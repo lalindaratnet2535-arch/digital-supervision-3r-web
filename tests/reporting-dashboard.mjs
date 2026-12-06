@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {createClient} from '@supabase/supabase-js'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {readReport,reportGroups,readReportAssignments,scopedAssignmentIds} from '../src/reportMetrics.ts'
+import {currentCalendarMonth,monthBounds,offsetMonth,readCalendar} from '../src/supervisionCalendar.ts'
 const url=process.env.API_URL,pub=process.env.PUBLISHABLE_KEY||process.env.ANON_KEY,secret=process.env.SECRET_KEY||process.env.SERVICE_ROLE_KEY
 assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secret,'isolated local only')
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}
@@ -53,6 +54,18 @@ try{
  check((await readReport(d.c,'director',[])).plan,0,'empty scope does not return overall totals')
  check((await readReportAssignments(t.c)).length,1,'teacher scope limited to own assignments')
  check((await readReportAssignments(s.c)).some(row=>row.id===foreign),false,'supervisor scope omits unassigned work')
+ check(currentCalendarMonth(new Date('2026-12-31T17:30:00Z')),'2027-01','calendar uses Bangkok month boundary')
+ check(monthBounds('2028-02').end,'2028-02-29','calendar leap-month end')
+ check(offsetMonth('2026-12',1),'2027-01','calendar next month across year')
+ assert.throws(()=>monthBounds('2026-13'))
+ const spanning=ok(await root.from('supervision_cycles').insert({school_id:school,title:'Synthetic month-spanning cycle',starts_on:'2026-11-30',ends_on:'2026-12-02',status:'planned'}).select('id').single()).id
+ const directorCalendar=await readCalendar(d.c,'2026-12')
+ check(directorCalendar.some(c=>c.id===spanning),true,'same-school overlapping cycle shown to director')
+ check(directorCalendar.length,3,'other-school cycle omitted')
+ check((await readCalendar(t.c,'2026-12')).length,1,'teacher calendar limited to assigned cycle')
+ check((await readCalendar(s.c,'2026-12')).length,2,'supervisor calendar limited to assigned cycles')
+ check((await readCalendar(a.c,'2026-12')).length,0,'admin calendar cannot read school cycles')
+ check((await readCalendar(t.c,'2027-01')).length,0,'out-of-month cycle omitted')
  const bad={from(){throw Error('synthetic network failure')}};const failed=await readReport(bad,'teacher');check(Object.values(failed).every(n=>n===null),true,'errors are not displayed as zero')
  console.log('Reporting dashboard integration: '+checks+' checks passed')
 }finally{for(const f of [t,s,d,a,u,x,y])await f.c.auth.signOut()}
