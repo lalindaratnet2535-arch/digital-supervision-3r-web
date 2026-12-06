@@ -9,13 +9,13 @@ create or replace function supervision_private.assignment_role(a uuid, wanted te
  or (wanted='supervisor' and r.role in ('supervisor','director') and x.supervisor_id=auth.uid())
  or (wanted='director' and r.role='director')))
 $$;
-create or replace function supervision_private.validate_assignment() returns trigger language plpgsql security invoker set search_path='' as $
+create or replace function supervision_private.validate_assignment() returns trigger language plpgsql security invoker set search_path='' as $validate$
 begin
  if not exists(select 1 from public.supervision_cycles c join public.user_roles t on t.school_id=c.school_id join public.user_roles s on s.school_id=c.school_id where c.id=new.cycle_id and t.user_id=new.teacher_id and t.role='teacher' and t.active and s.user_id=new.supervisor_id and s.role in ('supervisor','director') and s.active) then
  raise exception 'assignment must match active teacher and eligible supervisor in cycle school';
  end if;
  return new;
-end $;
+end $validate$;
 -- The client insert policy still permits assigning a director only to their own account.
 alter policy director_assignment_insert on public.supervision_assignments
  with check (
