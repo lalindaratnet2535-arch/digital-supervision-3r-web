@@ -23,7 +23,7 @@ ok(await root.from('lesson_plans').insert({assignment_id:assignment,title:'Synth
 ok(await root.from('teaching_videos').insert({assignment_id:assignment,title:'Synthetic lesson clip',duration_seconds:100,status:'submitted',external_url:'https://www.youtube.com/watch?v=Synthetic12',external_share_confirmed:true}))
 ok(await root.from('reflections').insert({assignment_id:assignment,body:'Synthetic teacher reflection',status:'submitted'}))
 const rubric_version='SYNTHETIC-BROWSER-'+randomUUID(),feedback='Synthetic approved assessment feedback'
-const criterion=ok(await root.from('assessment_criteria').insert({rubric_version,code:'T01',label:'Synthetic criterion only'}).select('id').single()).id
+const criterion=ok(await root.from('assessment_criteria').insert({rubric_version,code:'T01',label:'Synthetic criterion only',description:'5: Synthetic level five\n4: Synthetic level four\n3: Synthetic level three\n2: Synthetic level two\n1: Synthetic level one'}).select('id').single()).id
 ok(await root.from('approved_assessment_rubrics').insert({rubric_version}))
 const draft=ok(await root.from('assessments').insert({assignment_id:assignment,assessor_id:s.id,rubric_version,feedback}).select('id').single()).id
 ok(await root.from('assessment_scores').insert({assessment_id:draft,criterion_id:criterion,rubric_version,score:4}))
@@ -47,9 +47,17 @@ try{
  const director=await open(d,{width:390,height:844})
  const closeButton=director.getByRole('button',{name:'ปิดรอบนิเทศ',exact:true})
  assert.equal(await closeButton.isEnabled(),false)
+ await supervisor.getByText('คำอธิบายคะแนน 1–5',{exact:true}).click()
+ await supervisor.locator('details li').filter({hasText:'Synthetic level five'}).waitFor()
+ await supervisor.getByText('คะแนนรวม: 4 / 5',{exact:true}).waitFor()
  const activate=supervisor.getByRole('button',{name:'เผยแพร่ผลประเมิน',exact:true})
  await activate.waitFor()
  assert.equal(await activate.isEnabled(),false)
+ await supervisor.getByRole('checkbox',{name:/ยืนยันให้ครูผู้รับการนิเทศ/}).check()
+ const scoreField=supervisor.getByLabel('คะแนน (1–5)',{exact:true})
+ await scoreField.selectOption('5')
+ assert.equal(await activate.isEnabled(),false,'uncommitted grade blocks publication')
+ await scoreField.selectOption('4')
  await supervisor.getByRole('checkbox',{name:/ยืนยันให้ครูผู้รับการนิเทศ/}).check()
  await activate.click()
  await supervisor.getByText('เผยแพร่ผลประเมินแล้ว',{exact:true}).waitFor()
@@ -57,6 +65,7 @@ try{
  await teacher.getByRole('heading',{name:'การประเมินการจัดการเรียนรู้',exact:true}).locator('..').getByRole('button',{name:'รีเฟรช',exact:true}).click()
  await teacher.getByText(feedback,{exact:true}).waitFor()
  await teacher.getByText('คะแนน: 4 / 5',{exact:true}).waitFor()
+ await teacher.getByText('คะแนนรวม: 4 / 5',{exact:true}).waitFor()
  supervisor.once('dialog',dialog=>dialog.accept())
  await supervisor.getByRole('button',{name:'ยืนยันนิเทศเสร็จ',exact:true}).click()
  await supervisor.getByText('ยืนยันนิเทศเสร็จแล้ว',{exact:true}).waitFor()

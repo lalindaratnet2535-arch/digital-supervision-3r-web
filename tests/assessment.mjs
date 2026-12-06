@@ -22,14 +22,16 @@ const c1=criteria.find(c=>c.rubric_version===version&&c.code==='T01'),c2=criteri
 const payload={assignment_id:assignment,rubric_version:version}
 const create=(client,p=payload)=>client.from('assessments').insert(p).select('id,status,assessor_id').single()
 try{
+ const release=(c,id)=>c.rpc('publish_assessment',{p_assessment_id:id})
+ await deny(create(s.c),'unapproved rubric cannot start a draft')
+ const inactiveDraft=ok(await root.from('assessments').insert({assignment_id:assignment,assessor_id:s.id,rubric_version:version+'-other'}).select('id').single())
+ await deny(release(s.c,inactiveDraft.id),'legacy draft of an unapproved rubric cannot publish')
+ await deny(s.c.from('approved_assessment_rubrics').insert({rubric_version:version}),'supervisor cannot approve rubric')
+ ok(await root.from('approved_assessment_rubrics').insert({rubric_version:version}))
  for(const [name,f] of [['teacher',t],['director',d],['admin',a],['unassigned supervisor',u],['outside teacher',x]])await deny(create(f.c),name+' cannot create assessment')
  await deny(create(s.c,{...payload,rubric_version:'nonexistent'}),'unknown rubric rejected')
  await deny(create(s.c,{...payload,assessor_id:u.id}),'forged assessor denied')
- const release=(c,id)=>c.rpc('publish_assessment',{p_assessment_id:id})
  const draft=ok(await create(s.c));check(draft.status,'draft','assessment draft created');check(draft.assessor_id,s.id,'assessor identity')
- await deny(release(s.c,draft.id),'unapproved rubric cannot publish')
- await deny(s.c.from('approved_assessment_rubrics').insert({rubric_version:version}),'supervisor cannot approve rubric')
- ok(await root.from('approved_assessment_rubrics').insert({rubric_version:version}))
  await deny(release(s.c,draft.id),'empty assessment cannot publish')
  const score={assessment_id:draft.id,criterion_id:c1.id,rubric_version:version,score:3,comment:'Synthetic comment'}
  const add=(client,p=score)=>client.from('assessment_scores').insert(p).select('id,score').single()
