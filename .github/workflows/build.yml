@@ -21,6 +21,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run test:pwa
+      - run: node --experimental-strip-types tests/evidence-links.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -43,6 +44,12 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
+          if [ -f supabase/proposals/external_evidence.sql ]; then
+            supabase migration new external_evidence
+            migration=$(find supabase/migrations -name '*_external_evidence.sql' -print -quit)
+            test -n "$migration"
+            cp supabase/proposals/external_evidence.sql "$migration"
+          fi
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |

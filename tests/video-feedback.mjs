@@ -16,11 +16,25 @@ const t=await fixture('teacher',school),s=await fixture('supervisor',school),d=a
 const cycle=ok(await root.from('supervision_cycles').insert({school_id:school,title:'Synthetic video feedback cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
 const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:t.id,supervisor_id:s.id}).select('id').single()).id
 const draft=ok(await t.c.from('teaching_videos').insert({assignment_id:assignment,title:'Synthetic draft',duration_seconds:30}).select('id').single()).id
-const submitted=ok(await root.from('teaching_videos').insert({assignment_id:assignment,title:'Synthetic submitted metadata only',duration_seconds:30,status:'submitted'}).select('id').single()).id
+const submitted=ok(await root.from('teaching_videos').insert({assignment_id:assignment,title:'Synthetic submitted metadata only',duration_seconds:30,status:'submitted',external_url:'https://www.youtube.com/watch?v=AbcDef123_4'}).select('id').single()).id
 const payload={video_id:submitted,at_seconds:12,body:'Synthetic feedback'}
 const add=(c,p=payload)=>c.from('video_comments').insert(p).select('id,author_id,at_seconds').single()
 const count=async(c)=>ok(await c.from('video_comments').select('id').eq('video_id',submitted)).length
 try{
+ const yt='https://www.youtube.com/watch?v=AbcDef123_4',drive='https://drive.google.com/file/d/ExampleFileId123/view'
+ const pl=ok(await t.c.from('lesson_plans').insert({assignment_id:assignment,title:'Synthetic linked plan',external_url:drive}).select('id,external_url').single())
+ check(pl.external_url,drive,'teacher creates Drive-linked draft')
+ check(ok(await t.c.from('teaching_videos').update({external_url:yt}).eq('id',draft).select('external_url').single()).external_url,yt,'teacher links YouTube draft')
+ await deny(t.c.from('lesson_plans').update({external_url:'https://evil.example/file'}).eq('id',pl.id).select('id').single(),'DB rejects arbitrary plan URL')
+ await deny(t.c.from('teaching_videos').update({external_url:'https://www.youtube.com.evil.example/watch?v=AbcDef123_4'}).eq('id',draft).select('id').single(),'DB rejects forged YouTube host')
+ await deny(t.c.from('lesson_plans').update({external_url:'https://drive.google.com/file/d/ExampleFileId123/view?token=secret'}).eq('id',pl.id).select('id').single(),'DB rejects query credentials')
+ await deny(x.c.from('teaching_videos').update({external_url:yt}).eq('id',draft).select('id').single(),'outside link update denied')
+ await deny(s.c.from('teaching_videos').update({external_url:yt}).eq('id',draft).select('id').single(),'supervisor link edit denied')
+ check(ok(await s.c.from('lesson_plans').select('external_url').eq('id',pl.id)).length,0,'supervisor cannot see draft link')
+ await deny(t.c.from('teaching_videos').update({status:'submitted'}).eq('id',draft).select('id').single(),'link alone does not authorize submission')
+ await deny(t.c.from('teaching_videos').update({external_url:yt}).eq('id',submitted).select('id').single(),'submitted link immutable')
+ check(ok(await s.c.from('teaching_videos').select('external_url').eq('id',submitted).single()).external_url,yt,'supervisor sees submitted link')
+ check(ok(await x.c.from('teaching_videos').select('external_url').eq('id',submitted)).length,0,'outside cannot read submitted link')
  await deny(add(t.c,{...payload,video_id:draft}),'draft video feedback denied')
  await deny(add(s.c,{...payload,video_id:draft}),'supervisor draft feedback denied')
  await deny(add(x.c),'cross-school feedback denied')
