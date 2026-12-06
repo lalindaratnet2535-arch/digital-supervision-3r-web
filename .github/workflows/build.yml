@@ -43,6 +43,12 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
+          if [ -f supabase/proposals/director_planning.sql ]; then
+            supabase migration new director_planning
+            migration=$(find supabase/migrations -name '*_director_planning.sql' -print -quit)
+            test -n "$migration"
+            cp supabase/proposals/director_planning.sql "$migration"
+          fi
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |
@@ -50,6 +56,7 @@ jobs:
           eval "$(supabase status -o env)"
           set +a
           node tests/auth-integration.mjs
+          node tests/director-planning.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
