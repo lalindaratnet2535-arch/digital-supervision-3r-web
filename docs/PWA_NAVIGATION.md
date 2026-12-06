@@ -1,0 +1,2 @@
+# PWA bottom navigation
+Guest: login, about, install; no protected dashboard before authentication. Signed in: home, supervision/schools, account. Inline SVG icons independent of icon fonts. Mobile and standalone tablet layout, safe-area padding. Existing email/password and role model unchanged. Browser checks use isolated Supabase and synthetic users, not the hosted project. No user data cached by service worker.
