@@ -44,12 +44,6 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
-          if [ -f supabase/proposals/external_evidence.sql ]; then
-            supabase migration new external_evidence
-            migration=$(find supabase/migrations -name '*_external_evidence.sql' -print -quit)
-            test -n "$migration"
-            cp supabase/proposals/external_evidence.sql "$migration"
-          fi
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |
