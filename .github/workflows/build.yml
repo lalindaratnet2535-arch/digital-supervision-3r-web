@@ -44,10 +44,6 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
-          supabase migration new development_plan_lifecycle
-          migration=$(find supabase/migrations -name '*_development_plan_lifecycle.sql' -print -quit)
-          test -n "$migration"
-          cp supabase/proposals/development_plan_lifecycle.sql "$migration"
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |
