@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {createClient} from '@supabase/supabase-js'
+import {randomUUID,randomBytes} from 'node:crypto'
+const url=process.env.API_URL,pub=process.env.PUBLISHABLE_KEY,secret=process.env.SECRET_KEY||process.env.SERVICE_ROLE_KEY
+assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secret,'Local stack only')
+const root=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+const ok=r=>{if(r.error)throw Error('Local fixture failed: '+(r.error.code||'unknown'));return r.data}
+const school=ok(await root.from('schools').insert({name:'Synthetic Admin link school'}).select('id').single()).id
+async function auth(){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa1!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;return {email,password,id}}
+const admin=await auth()
+ok(await root.from('profiles').insert({id:admin.id,display_name:'Synthetic central Admin'}))
+ok(await root.from('user_roles').insert({user_id:admin.id,school_id:null,role:'admin'}))
+const browser=await chromium.launch({headless:true})
+try{for(const [width,height,touch,role] of [[390,844,true,'teacher'],[1024,768,true,'supervisor'],[1440,900,false,'director']]){
+ const u=await auth(),ctx=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch})
+ try{
+  const p=await ctx.newPage();await p.goto('http://127.0.0.1:4173/digital-supervision-3r-web/')
+  await p.locator('#email').fill(admin.email);await p.locator('#password').fill(admin.password);await p.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
+  await p.getByRole('heading',{name:'แดชบอร์ดผู้ดูแลระบบ'}).waitFor({timeout:30000})
+  await p.getByRole('navigation',{name:touch?'เมนูมือถือ':'เมนูหลัก',exact:true}).getByRole('button',{name:'จัดการผู้ใช้',exact:true}).click()
+  await p.locator('#link-uid').fill(u.id);await p.locator('#link-name').fill('Synthetic link '+role)
+  await p.locator('#link-school').selectOption(school);await p.locator('#link-role').selectOption(role)
+  await p.getByRole('button',{name:'ผูกบัญชีและกำหนดสิทธิ์',exact:true}).click()
+  await p.getByText('ผูกบัญชีและกำหนดบทบาทแล้ว',{exact:true}).waitFor()
+  const linked=ok(await root.from('user_roles').select('school_id,role,active').eq('user_id',u.id).single());assert.equal(linked.school_id,school);assert.equal(linked.role,role);assert.equal(linked.active,true)
+  await p.locator('#school-filter').selectOption('Synthetic Admin link school')
+  await p.getByText('Synthetic link '+role,{exact:true}).waitFor()
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow')
+  const c=createClient(url,pub,{auth:{persistSession:false,autoRefreshToken:false}});try{assert.equal(ok(await c.auth.signInWithPassword({email:u.email,password:u.password})).user.id,u.id)}finally{await c.auth.signOut()}
+  console.log('PASS Admin website account linking and login '+role+' '+width+'x'+height)
+ }finally{await ctx.close()}
+}}finally{await browser.close()}
