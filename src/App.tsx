@@ -1,6 +1,6 @@
 import {useEffect,useState,type FormEvent} from 'react'
 import type {Session} from '@supabase/supabase-js'
-import {supabase} from './lib/supabase'
+import {supabase,authRecoveryMode,recoverAuthStartup} from './lib/supabase'
 import {loginEmail} from './accountIdentity'
 import {isRole,roleConfig,type Role} from './roles'
 import {InstallControl} from './pwa'
@@ -24,4 +24,34 @@ function Dashboard({identity,onLogout}:{identity:Identity;onLogout:()=>void}){
  </main>{menu(true)}</div>
 }
 function Authenticated({uid,revision,onLogout}:{uid:string;revision:number;onLogout:()=>void}){const [identity,setIdentity]=useState<Identity|null>(null),[checking,setChecking]=useState(true),[blocked,setBlocked]=useState(''),[retry,setRetry]=useState(0);useEffect(()=>{let active=true;setIdentity(null);setChecking(true);setBlocked('');async function load(){try{const user=await supabase.auth.getUser();if(user.error||user.data.user?.id!==uid)throw new Error('session');const [r,p]=await Promise.all([supabase.from('user_roles').select('role,active,school_id').eq('user_id',uid).maybeSingle(),supabase.from('profiles').select('display_name').eq('id',uid).maybeSingle()]);if(!active)return;if(r.error||p.error)throw new Error('lookup');if(!r.data?.active||!isRole(r.data.role)||!p.data){setBlocked('บัญชีนี้ยังไม่ได้รับสิทธิ์ กรุณาติดต่อผู้ดูแลระบบ');return}let school='ส่วนกลาง';if(r.data.school_id){const s=await supabase.from('schools').select('name,active').eq('id',r.data.school_id).maybeSingle();if(s.error||!s.data?.active){if(active)setBlocked('สถานศึกษานี้ไม่สามารถใช้งานได้');return}school=s.data.name}if(active)setIdentity({uid,role:r.data.role,name:p.data.display_name,school})}catch{if(active)setBlocked('ไม่สามารถตรวจสอบสิทธิ์ได้ กรุณาเข้าสู่ระบบใหม่')}finally{if(active)setChecking(false)}}void load();return()=>{active=false}},[uid,revision,retry]);useEffect(()=>{const refresh=()=>setRetry(x=>x+1);window.addEventListener('focus',refresh);return()=>window.removeEventListener('focus',refresh)},[]);if(checking||(!identity&&!blocked))return <main className="center"><div className="metric"><p role="status">กำลังตรวจสอบสิทธิ์…</p><button className="secondary" onClick={()=>window.location.reload()}>โหลดระบบใหม่</button></div></main>;if(identity?.uid===uid)return <Dashboard key={uid+identity.role} identity={identity} onLogout={onLogout}/>;return <main className="center"><div className="metric"><h1 className="font-bold">ไม่สามารถเข้าใช้งาน</h1><p className="my-4" role="alert">{blocked}</p><button className="secondary" onClick={()=>setRetry(x=>x+1)}>ลองตรวจสอบสิทธิ์อีกครั้ง</button><button className="primary" onClick={onLogout}>ออกจากระบบ</button></div></main>}
-export default function App(){const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[revision,setRevision]=useState(0),[logoutError,setLogoutError]=useState('');useEffect(()=>{let active=true;const {data:{subscription}}=supabase.auth.onAuthStateChange((event,s)=>{if(active){setSession(s);setReady(true);if(event==='TOKEN_REFRESHED'||event==='USER_UPDATED')setRevision(x=>x+1)}});return()=>{active=false;subscription.unsubscribe()}},[]);async function logout(){setLogoutError('');try{const {error}=await supabase.auth.signOut();if(error)throw error;setSession(null)}catch{setLogoutError('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง')}}if(!ready)return <main className="center"><div className="metric"><p role="status">กำลังเริ่มต้นระบบ…</p><button className="secondary" onClick={()=>window.location.reload()}>โหลดระบบใหม่</button></div></main>;if(!session)return <Login/>;return <>{logoutError&&<p role="alert" className="error">{logoutError}</p>}<Authenticated key={session.user.id+':'+revision} uid={session.user.id} revision={revision} onLogout={()=>void logout()}/></>}
+const AUTH_STARTUP_TIMEOUT_MS=12000
+export default function App(){
+ const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[timedOut,setTimedOut]=useState(false),[revision,setRevision]=useState(0),[logoutError,setLogoutError]=useState('')
+ useEffect(()=>{
+  let active=true
+  const deadline=window.setTimeout(()=>{if(active&&!recoverAuthStartup())setTimedOut(true)},AUTH_STARTUP_TIMEOUT_MS)
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,s)=>{
+   if(!active)return
+   window.clearTimeout(deadline)
+   setSession(s);setReady(true);setTimedOut(false)
+   if(event==='TOKEN_REFRESHED'||event==='USER_UPDATED')setRevision(x=>x+1)
+  })
+  return()=>{active=false;window.clearTimeout(deadline);subscription.unsubscribe()}
+ },[])
+ useEffect(()=>{
+  if(!ready&&timedOut&&!authRecoveryMode){
+   const online=()=>{recoverAuthStartup()}
+   window.addEventListener('online',online)
+   return()=>window.removeEventListener('online',online)
+  }
+ },[ready,timedOut])
+ async function logout(){setLogoutError('');try{const {error}=await supabase.auth.signOut();if(error)throw error;setSession(null)}catch{setLogoutError('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง')}}
+ if(!ready)return <main className="center"><div className="metric max-w-md space-y-4">
+  <p role="status">{timedOut?'ไม่สามารถเริ่มต้นระบบได้ในเวลาที่กำหนด':'กำลังเริ่มต้นระบบ…'}</p>
+  {timedOut&&<p className="text-sm text-slate-600">ระบบไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบอินเทอร์เน็ต ระบบจะลองกู้คืนเมื่อกลับมาออนไลน์ โดยไม่ต้องล้างข้อมูลหรือติดตั้งแอปใหม่</p>}
+  <button className="secondary" onClick={()=>window.location.reload()}>โหลดระบบใหม่</button>
+  {timedOut&&<a className="secondary inline-block" href={import.meta.env.BASE_URL+'?retry='+Date.now()} target="_blank" rel="noopener noreferrer">ลองเปิดในเบราว์เซอร์</a>}
+ </div></main>
+ if(!session)return <Login/>
+ return <>{logoutError&&<p role="alert" className="error">{logoutError}</p>}<Authenticated key={session.user.id+':'+revision} uid={session.user.id} revision={revision} onLogout={()=>void logout()}/></>
+}
