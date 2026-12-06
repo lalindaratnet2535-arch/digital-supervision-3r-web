@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readReport} from '../src/reportMetrics.ts'
 import {createClient} from '@supabase/supabase-js'
 import {randomUUID,randomBytes} from 'node:crypto'
 const url=process.env.API_URL,pub=process.env.PUBLISHABLE_KEY||process.env.ANON_KEY,secret=process.env.SECRET_KEY||process.env.SERVICE_ROLE_KEY
@@ -62,8 +63,15 @@ try{
  const dc=ok(await d.c.from('supervision_cycles').insert({school_id:school,title:'Synthetic director self-assignment cycle',starts_on:'2026-12-01',ends_on:'2026-12-31'}).select('id').single()).id
  const da=ok(await d.c.from('supervision_assignments').insert({cycle_id:dc,teacher_id:t.id,supervisor_id:d.id}).select('id').single()).id
  const da2=ok(await d.c.from('supervision_assignments').insert({cycle_id:dc,teacher_id:t2.id,supervisor_id:s.id}).select('id').single()).id
+ const alerts=(client,id)=>client.from('notifications').select('id,recipient_id,event_key').eq('assignment_id',id).eq('event_key','cycle_activated')
+ check(ok(await alerts(t.c,da)).length,0,'no activation notice before opening')
  await deny(close(d.c,dc),'director cannot skip planned to closed')
  ok(await d.c.from('supervision_cycles').update({status:'active'}).eq('id',dc).select('id').single())
+ check(ok(await alerts(t.c,da)).length,1,'opening notifies first teacher')
+ check(ok(await alerts(t2.c,da2)).length,1,'opening notifies second teacher')
+ check(ok(await alerts(d.c,da)).length,1,'opening notifies director on explicitly assigned work')
+ check(ok(await alerts(s.c,da2)).length,1,'opening notifies delegated supervisor')
+ check(ok(await alerts(t.c,da2)).length,0,'first teacher cannot read second teacher notice')
  await deny(close(d.c,dc),'cannot close when all teacher assignments are incomplete')
  await deny(complete(d.c,da),'no evidence, reflection or result yet')
  await deny(close(fd.c,dc),'foreign director cannot close cycle')
@@ -73,14 +81,18 @@ try{
  await deny(d.c.from('supervision_cycles').update({status:'closed'}).eq('id',dc).select('id').single(),'cannot bypass guarded closure by updating status directly')
  await deny(d.c.from('supervision_assignments').update({status:'completed'}).eq('id',da).select('id').single(),'cannot bypass required evidence by updating assignment status directly')
  async function submitEvidence(client,id){
+  let videoId
   for(const [table,details] of [['lesson_plans',{external_url:'https://drive.google.com/file/d/Synthetic123/view'}],['teaching_videos',{external_url:'https://www.youtube.com/watch?v=Synthetic12',duration_seconds:100}]]){
    const row=ok(await client.from(table).insert({assignment_id:id,title:'Synthetic evidence',...details}).select('id').single())
+   if(table==='teaching_videos')videoId=row.id
    ok(await client.from(table).update({status:'submitted',external_share_confirmed:true}).eq('id',row.id).select('id').single())
   }
   const reflect=ok(await client.from('reflections').insert({assignment_id:id,body:'Synthetic reflection'}).select('id').single())
   ok(await client.from('reflections').update({status:'submitted'}).eq('id',reflect.id).select('id').single())
+  assert(videoId,'synthetic clip submitted');return videoId
  }
- await submitEvidence(t.c,da)
+ const clip=await submitEvidence(t.c,da)
+ check(ok(await d.c.from('teaching_videos').select('id').eq('id',clip).single()).id,clip,'assigned director reads submitted clip')
  await deny(complete(d.c,da),'submitted evidence and reflection without published result are insufficient')
  const dd=ok(await create(d.c,{assignment_id:da,rubric_version:version,feedback:'Synthetic director feedback'}))
  check(dd.assessor_id,d.id,'same-school explicitly assigned director can evaluate')
@@ -95,7 +107,14 @@ try{
  await deny(complete(d.c,da),'completed work cannot be completed twice')
  await deny(close(d.c,dc),'cannot close with one teacher still incomplete')
  await deny(t.c.from('reflections').insert({assignment_id:da,body:'Synthetic edit after completion'}),'completed work no longer accepts drafts')
- await submitEvidence(t2.c,da2)
+ const clip2=await submitEvidence(t2.c,da2)
+ const comment=ok(await s.c.from('video_comments').insert({video_id:clip2,at_seconds:15,body:'Synthetic timestamped feedback'}).select('id').single()).id
+ check(ok(await t2.c.from('video_comments').select('id').eq('id',comment).single()).id,comment,'second teacher sees timestamped feedback')
+ check(ok(await t.c.from('video_comments').select('id').eq('id',comment)).length,0,'first teacher cannot read second teacher feedback')
+ const goal=ok(await s.c.from('development_plans').insert({assignment_id:da2,goal:'Synthetic follow-up goal',target_date:'2026-12-20'}).select('id,status').single())
+ check(goal.status,'planned','supervisor assigns follow-up goal')
+ check(ok(await t2.c.from('development_plans').update({status:'in_progress'}).eq('id',goal.id).select('status').single()).status,'in_progress','teacher starts development plan')
+ check(ok(await s.c.from('development_plans').update({status:'completed'}).eq('id',goal.id).select('status').single()).status,'completed','supervisor verifies development progress')
  const dd2=ok(await create(s.c,{assignment_id:da2,rubric_version:version,feedback:'Synthetic delegated feedback'}))
  for(const criterion_id of [c1.id,c2.id])ok(await add(s.c,{assessment_id:dd2.id,criterion_id,rubric_version:version,score:4}))
  check(ok(await release(s.c,dd2.id)),dd2.id,'delegated supervisor publishes result')
@@ -104,6 +123,13 @@ try{
  check(ok(await close(d.c,dc)),dc,'director closes only once both teachers are complete')
  check(ok(await t2.c.from('supervision_cycles').select('status').eq('id',dc).single()).status,'closed','teacher can read closed cycle')
  check(ok(await t.c.from('assessment_scores').select('id').eq('assessment_id',dd.id)).length,2,'teacher retains access to published results')
+ const directorReport=await readReport(d.c,'director',[da,da2])
+ const teacherReport=await readReport(t.c,'teacher',[da,da2])
+ for(const metric of ['completed','plan','video','reflection','published']){
+  check(directorReport[metric],2,'closed-cycle director report counts both teachers: '+metric)
+  check(teacherReport[metric],1,'closed-cycle teacher report includes only own work: '+metric)
+ }
+ check(directorReport['idp-completed'],1,'closed-cycle report retains the verified development plan')
  await deny(close(d.c,dc),'cannot close a cycle twice')
  await deny(d.c.from('supervision_cycles').update({status:'active'}).eq('id',dc).select('id').single(),'no direct reopening')
  console.log('Versioned assessment and cycle closure integration: '+checks+' checks passed')

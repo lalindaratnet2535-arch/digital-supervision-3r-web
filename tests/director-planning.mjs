@@ -9,7 +9,7 @@ const ok=r=>{if(r.error)throw Error('API fixture failed: '+(r.error.code||r.erro
 const school=ok(await admin.from('schools').insert({name:'Planning synthetic A'}).select('id').single()).id
 const outside=ok(await admin.from('schools').insert({name:'Planning synthetic B'}).select('id').single()).id
 async function user(role,school_id,active=true){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id,active}));const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id:u.id,c}}
-const director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),foreign=await user('teacher',outside),other=await user('director',outside),disabled=await user('teacher',school,false),second=await user('teacher',school),root=await user('admin',null)
+const director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),foreign=await user('teacher',outside),other=await user('director',outside),disabled=await user('teacher',school,false),second=await user('teacher',school),third=await user('teacher',school),root=await user('admin',null)
 let checks=0
 const check=(actual,expected,label)=>{assert.equal(actual,expected,label);checks++;console.log('PASS '+label)}
 const deny=async (req,label)=>check(Boolean((await req).error),true,label)
@@ -33,10 +33,14 @@ try{
  await deny(assignments(d).insert({...assignment,teacher_id:foreign.id}),'cross-school participant rejected')
  await deny(assignments(d).insert({...assignment,teacher_id:disabled.id}),'inactive participant rejected')
  await deny(assignments(d).insert({...assignment,teacher_id:supervisor.id,supervisor_id:teacher.id}),'incorrect roles rejected')
+ const notices=(client,id)=>client.from('notifications').select('id,recipient_id,event_key,read_at').eq('assignment_id',id).eq('event_key','cycle_activated')
  const a=ok(await assignments(d).insert(assignment).select('id,status').single())
  check(a.status,'assigned','director assigns active same-school pair and reads returning row')
  check(ok(await assignments(d).select('id').eq('id',a.id)).length,1,'director reads newly assigned row')
  check(ok(await assignments(other.c).select('id').eq('id',a.id)).length,0,'foreign director denied read')
+ check(ok(await notices(teacher.c,a.id)).length,0,'no alert while cycle is planned')
+ const own=ok(await assignments(d).insert({...assignment,teacher_id:second.id,supervisor_id:director.id}).select('id').single())
+ check(ok(await notices(d,own.id)).length,0,'director has no self-assignment alert until opening')
  await deny(assignments(d).insert(assignment),'duplicate assignment rejected')
  check(ok(await assignments(teacher.c).select('id').eq('id',a.id)).length,1,'teacher reads own assignment')
  check(ok(await assignments(supervisor.c).select('id').eq('id',a.id)).length,1,'supervisor reads own assignment')
@@ -46,7 +50,25 @@ try{
  await deny(cycles(d).update({school_id:outside}).eq('id',c.id),'director cannot change school')
  await deny(cycles(d).update({status:'closed'}).eq('id',c.id).select('id').single(),'cannot skip to closed')
  check(ok(await cycles(d).update({status:'active'}).eq('id',c.id).select('status').single()).status,'active','director activates assigned cycle')
- await deny(assignments(d).insert({...assignment,teacher_id:second.id}),'active cycle rejects new distinct assignment')
+ const tn=ok(await notices(teacher.c,a.id)),sn=ok(await notices(supervisor.c,a.id))
+ check(tn.length,1,'assigned teacher receives exactly one activation alert')
+ check(sn.length,1,'assigned supervisor receives exactly one activation alert')
+ check(tn[0].recipient_id,teacher.id,'teacher reads only own notification')
+ check(sn[0].recipient_id,supervisor.id,'supervisor reads only own notification')
+ check(ok(await notices(foreign.c,a.id)).length,0,'other-school account cannot read event')
+ check(ok(await notices(second.c,a.id)).length,0,'another teacher in the same cycle cannot read this event')
+ check(ok(await notices(third.c,a.id)).length,0,'unassigned teacher cannot read event')
+ check(ok(await notices(d,a.id)).length,0,'director cannot read a delegated participant alert')
+ check(ok(await notices(d,own.id)).length,1,'director explicitly assigned as supervisor receives one alert')
+ check(ok(await notices(second.c,own.id)).length,1,'teacher paired with director receives one alert')
+ check(ok(await notices(supervisor.c,own.id)).length,0,'delegated supervisor cannot see director assignment alert')
+ check(ok(await notices(other.c,own.id)).length,0,'foreign director cannot see director assignment alert')
+ await deny(teacher.c.from('notifications').insert({recipient_id:teacher.id,assignment_id:a.id,title:'Synthetic unauthorized insert',event_key:'cycle_activated'}),'participant cannot create alerts')
+ const read=ok(await teacher.c.from('notifications').update({read_at:new Date().toISOString()}).eq('id',tn[0].id).select('read_at').single())
+ check(Boolean(read.read_at),true,'recipient can acknowledge own alert')
+ await deny(cycles(d).update({status:'active'}).eq('id',c.id).select('id').single(),'cannot repeat activation as director')
+ check(ok(await notices(teacher.c,a.id)).length,1,'repeat attempt does not create duplicate alerts')
+ await deny(assignments(d).insert({...assignment,teacher_id:third.id}),'active cycle rejects new distinct assignment')
  await deny(cycles(d).update({status:'planned'}).eq('id',c.id).select('id').single(),'cannot reopen to planned')
  const draft=ok(await teacher.c.from('reflections').insert({assignment_id:a.id,body:'Synthetic active draft'}).select('id').single())
  check(Boolean(draft.id),true,'active cycle accepts own teacher draft')
@@ -54,4 +76,4 @@ try{
  await deny(cycles(d).delete().eq('id',c.id),'director cannot delete cycle')
  await deny(createClient(url,pub,opts).from('supervision_cycles').insert(cycleData),'anonymous cannot create cycle')
  console.log('Director planning integration: '+checks+' checks passed (isolated local stack)')
-}finally{for(const x of [director,teacher,supervisor,foreign,other,disabled,second,root])await x.c.auth.signOut()}
+}finally{for(const x of [director,teacher,supervisor,foreign,other,disabled,second,third,root])await x.c.auth.signOut()}
