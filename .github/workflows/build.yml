@@ -1,7 +1,7 @@
 name: Web build and Auth integration
 on:
   push:
-    branches: [main, 'feat/web-foundation']
+    branches: [main, 'feat/web-foundation', 'feat/mobile-pwa-core']
   pull_request:
     branches: [main]
 permissions:
@@ -20,6 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run test:pwa
       - uses: actions/upload-artifact@v4
         with:
           name: web-build

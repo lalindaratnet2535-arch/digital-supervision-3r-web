@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "prebuild": "node scripts/generate-icons.mjs",
+    "test:pwa": "node tests/pwa.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",
