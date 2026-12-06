@@ -11,6 +11,8 @@ try{
  const page=await ctx.newPage()
  await page.goto(base)
  await page.locator('#email').waitFor({timeout:30000})
+ assert.equal(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches),true)
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overscrollBehaviorY),'contain')
  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
  await page.reload()
  await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller))
@@ -70,6 +72,15 @@ try{
   await page.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
   await page.getByRole('heading',{name:'แดชบอร์ดครูผู้รับการนิเทศ'}).waitFor({timeout:30000})
   assert.equal(await page.evaluate(()=>localStorage.getItem('edumentor-recovery-test-sentinel')),'keep')
+  const refresh=page.getByRole('button',{name:'รีเฟรช',exact:true})
+  await page.evaluate(()=>{window.__reportRefreshDocument='same'})
+  const requested=page.waitForRequest(r=>r.method()==='HEAD'&&r.url().includes('/rest/v1/'))
+  await refresh.click()
+  await requested
+  await page.getByRole('heading',{name:'แดชบอร์ดครูผู้รับการนิเทศ'}).waitFor()
+  assert.equal(await page.evaluate(()=>window.__reportRefreshDocument),'same')
+  assert.equal(await page.locator('#email').count(),0)
+  console.log('PASS touch CSS and in-app dashboard refresh preserve recovery login without navigation')
   console.log('PASS automatic recovery under stuck Web Locks, real username login and role checks; no site data clear')
  }finally{await stalled.close()}
 }finally{await browser.close()}
