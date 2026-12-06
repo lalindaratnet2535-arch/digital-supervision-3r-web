@@ -1,6 +1,6 @@
 import {useEffect,useState,type FormEvent} from 'react'
 import type {Session} from '@supabase/supabase-js'
-import {supabase} from './lib/supabase'
+import {supabase,authRecoveryMode,recoverAuthStartup} from './lib/supabase'
 import {loginEmail} from './accountIdentity'
 import {isRole,roleConfig,type Role} from './roles'
 import {InstallControl} from './pwa'
@@ -29,7 +29,7 @@ export default function App(){
  const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[timedOut,setTimedOut]=useState(false),[revision,setRevision]=useState(0),[logoutError,setLogoutError]=useState('')
  useEffect(()=>{
   let active=true
-  const deadline=window.setTimeout(()=>{if(active)setTimedOut(true)},AUTH_STARTUP_TIMEOUT_MS)
+  const deadline=window.setTimeout(()=>{if(active&&!recoverAuthStartup())setTimedOut(true)},AUTH_STARTUP_TIMEOUT_MS)
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,s)=>{
    if(!active)return
    window.clearTimeout(deadline)
@@ -38,10 +38,17 @@ export default function App(){
   })
   return()=>{active=false;window.clearTimeout(deadline);subscription.unsubscribe()}
  },[])
+ useEffect(()=>{
+  if(!ready&&timedOut&&!authRecoveryMode){
+   const online=()=>{recoverAuthStartup()}
+   window.addEventListener('online',online)
+   return()=>window.removeEventListener('online',online)
+  }
+ },[ready,timedOut])
  async function logout(){setLogoutError('');try{const {error}=await supabase.auth.signOut();if(error)throw error;setSession(null)}catch{setLogoutError('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง')}}
  if(!ready)return <main className="center"><div className="metric max-w-md space-y-4">
   <p role="status">{timedOut?'ไม่สามารถเริ่มต้นระบบได้ในเวลาที่กำหนด':'กำลังเริ่มต้นระบบ…'}</p>
-  {timedOut&&<p className="text-sm text-slate-600">ตรวจสอบอินเทอร์เน็ต ปิดแอปและแท็บ EduMentor ใน Chrome ให้หมด แล้วลองเปิดใหม่ หากยังค้าง ให้ล้างข้อมูลเว็บไซต์เฉพาะ EduMentor ใน Chrome และเข้าสู่ระบบอีกครั้ง ข้อมูลที่บันทึกบนเซิร์ฟเวอร์จะไม่ถูกลบ</p>}
+  {timedOut&&<p className="text-sm text-slate-600">ระบบไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบอินเทอร์เน็ต ระบบจะลองกู้คืนเมื่อกลับมาออนไลน์ โดยไม่ต้องล้างข้อมูลหรือติดตั้งแอปใหม่</p>}
   <button className="secondary" onClick={()=>window.location.reload()}>โหลดระบบใหม่</button>
   {timedOut&&<a className="secondary inline-block" href={import.meta.env.BASE_URL+'?retry='+Date.now()} target="_blank" rel="noopener noreferrer">ลองเปิดในเบราว์เซอร์</a>}
  </div></main>
