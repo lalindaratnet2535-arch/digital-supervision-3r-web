@@ -40,7 +40,14 @@ try{
    await p.getByText('เปิดรอบนิเทศแล้ว',{exact:true}).waitFor()
    assert.equal(ok(await admin.from('supervision_cycles').select('status').eq('id',cycle.id).single()).status,'active')
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow')
-   console.log('PASS director planning browser create/assign/activate '+width+'x'+height)
+   await p.getByRole('navigation',{name:touch?'เมนูมือถือ':'เมนูหลัก',exact:true}).getByRole('button',{name:'ปฏิทิน',exact:true}).click()
+   await p.getByRole('heading',{name:'กำหนดการนิเทศรายเดือน'}).waitFor()
+   await p.locator('input[type=month]').fill('2026-12')
+   await p.getByRole('heading',{name:title,exact:true}).waitFor()
+   await p.locator('input[type=month]').fill('2027-01')
+   await p.getByText('ไม่พบรอบการนิเทศที่คุณมีสิทธิ์ดูในเดือนนี้',{exact:true}).waitFor()
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Calendar horizontal overflow')
+   console.log('PASS director planning and calendar browser '+width+'x'+height)
   }finally{await ctx.close()}
  }
 }finally{await browser.close()}
