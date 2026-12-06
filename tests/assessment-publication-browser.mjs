@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {createClient} from '@supabase/supabase-js'
+import {randomUUID,randomBytes} from 'node:crypto'
+
+const url=process.env.API_URL,pub=process.env.PUBLISHABLE_KEY||process.env.ANON_KEY,secret=process.env.SECRET_KEY||process.env.SERVICE_ROLE_KEY
+assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secret,'isolated local only')
+const root=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+const ok=r=>{assert(!r.error,'synthetic fixture failed');return r.data}
+const school=ok(await root.from('schools').insert({name:'Synthetic browser assessment '+randomUUID()}).select('id').single()).id
+async function fixture(role){
+ const email=randomUUID()+'@example.test',password=randomBytes(18).toString('hex')+'Aa1!'
+ const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id
+ ok(await root.from('profiles').insert({id,display_name:'Synthetic publication '+role}))
+ ok(await root.from('user_roles').insert({user_id:id,school_id:school,role}))
+ return {id,email,password}
+}
+const t=await fixture('teacher'),s=await fixture('supervisor')
+const title='Synthetic publication cycle'
+const cycle=ok(await root.from('supervision_cycles').insert({school_id:school,title,starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
+const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:t.id,supervisor_id:s.id}).select('id').single()).id
+const rubric_version='SYNTHETIC-BROWSER-'+randomUUID(),feedback='Synthetic approved assessment feedback'
+const criterion=ok(await root.from('assessment_criteria').insert({rubric_version,code:'T01',label:'Synthetic criterion only'}).select('id').single()).id
+ok(await root.from('approved_assessment_rubrics').insert({rubric_version}))
+const draft=ok(await root.from('assessments').insert({assignment_id:assignment,assessor_id:s.id,rubric_version,feedback}).select('id').single()).id
+ok(await root.from('assessment_scores').insert({assessment_id:draft,criterion_id:criterion,rubric_version,score:4}))
+const browser=await chromium.launch({headless:true})
+try{
+ async function open(account,viewport){
+  const ctx=await browser.newContext({viewport,isMobile:true,hasTouch:true})
+  const p=await ctx.newPage()
+  await p.goto('http://127.0.0.1:4173/digital-supervision-3r-web/')
+  await p.locator('#email').fill(account.email);await p.locator('#password').fill(account.password)
+  await p.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
+  await p.getByRole('navigation',{name:'เมนูมือถือ',exact:true}).getByRole('button',{name:'งานนิเทศ',exact:true}).click({timeout:30000})
+  await p.getByRole('button',{name:new RegExp(title)}).click()
+  await p.getByRole('heading',{name:'การประเมินการจัดการเรียนรู้',exact:true}).waitFor()
+  return p
+ }
+ const teacher=await open(t,{width:390,height:844})
+ await teacher.getByText('ยังไม่มีผลประเมินที่เผยแพร่และเข้าถึงได้',{exact:true}).waitFor()
+ assert.equal(await teacher.getByText(feedback,{exact:true}).count(),0)
+ const supervisor=await open(s,{width:1024,height:768})
+ const activate=supervisor.getByRole('button',{name:'เผยแพร่ผลประเมิน',exact:true})
+ await activate.waitFor()
+ assert.equal(await activate.isEnabled(),false)
+ await supervisor.getByRole('checkbox',{name:/ยืนยันให้ครูผู้รับการนิเทศ/}).check()
+ await activate.click()
+ await supervisor.getByText('เผยแพร่ผลประเมินแล้ว',{exact:true}).waitFor()
+ assert.equal(await supervisor.locator('#overall-feedback').count(),0)
+ await teacher.getByRole('heading',{name:'การประเมินการจัดการเรียนรู้',exact:true}).locator('..').getByRole('button',{name:'รีเฟรช',exact:true}).click()
+ await teacher.getByText(feedback,{exact:true}).waitFor()
+ await teacher.getByText('คะแนน: 4 / 5',{exact:true}).waitFor()
+ for(const page of [teacher,supervisor])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow')
+ console.log('PASS teacher mobile does not see drafts, supervisor tablet publishes explicitly, and teacher mobile receives the published result')
+}finally{await browser.close()}
