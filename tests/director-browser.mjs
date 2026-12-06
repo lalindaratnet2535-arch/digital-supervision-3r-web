@@ -30,6 +30,7 @@ try{
    assert.equal(cycle.status,'planned')
    await p.locator('#assign-cycle').selectOption(cycle.id)
    await p.locator('#assign-teacher').selectOption(t.id)
+   assert.equal(await p.locator('#assign-supervisor').inputValue(),d.id,'director selected by default')
    await p.locator('#assign-supervisor').selectOption(s.id)
    await p.getByRole('button',{name:'บันทึกการมอบหมาย',exact:true}).click()
    await p.getByText('มอบหมายงานแล้ว',{exact:true}).waitFor()
