@@ -1,7 +1,8 @@
 import type {ReactNode} from 'react'
-export type NavIcon='home'|'clipboard'|'school'|'user'|'login'|'info'|'download'
+export type NavIcon='home'|'clipboard'|'school'|'user'|'login'|'info'|'download'|'calendar'
 const paths:Record<NavIcon,ReactNode>={
  home:<><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></>,
+ calendar:<><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2"/></>,
  clipboard:<><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="var(--nav-icon-bg,transparent)"/><path d="M9 11h6M9 15h6"/></>,
  school:<><path d="m3 10 9-7 9 7v11H3zM9 21v-6h6v6M7 12h2m6 0h2"/><path d="M12 6v3"/></>,
  user:<><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
