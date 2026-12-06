@@ -52,6 +52,7 @@ jobs:
           set +a
           node tests/auth-integration.mjs
           node tests/director-planning.mjs
+          node tests/admin-reflection.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
@@ -72,6 +73,7 @@ jobs:
           node tests/mobile-navigation.mjs
           node tests/director-browser.mjs
           node tests/pdf-viewer-browser.mjs
+          node tests/admin-link-browser.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
