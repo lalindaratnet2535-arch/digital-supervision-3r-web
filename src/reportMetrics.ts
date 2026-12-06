@@ -17,14 +17,44 @@ export function reportGroups(role:Role):ReportGroup[]{
  if(role==='supervisor')groups.push({title:'แบบประเมินฉบับร่าง',note:'นับฉบับร่างที่ตนมีสิทธิ์ ไม่ใช่ผลประเมินที่เผยแพร่',metrics:[status('draft-assessment','แบบประเมินฉบับร่าง','assessments','draft')]})
  return groups
 }
-export async function readReport(client:SupabaseClient,role:Role):Promise<Record<string,number|null>>{
+export async function readReport(client:SupabaseClient,role:Role,assignmentIds?:readonly string[]):Promise<Record<string,number|null>>{
  const specs=reportGroups(role).flatMap(g=>g.metrics)
  const entries=await Promise.all(specs.map(async spec=>{
-  try{let q=client.from(spec.table).select('id',{count:'exact',head:true})
-   for(const f of spec.filters)q=q.eq(f.column,f.value)
-   const r=await q
-   return [spec.id,r.error||r.count===null?null:r.count] as const
+  try{
+   if(assignmentIds && role==='admin')return [spec.id,null] as const
+   if(assignmentIds?.length===0)return [spec.id,0] as const
+   const ids=assignmentIds ? [...new Set(assignmentIds)] : undefined
+   const batches=ids ? Array.from({length:Math.ceil(ids.length/40)},(_,i)=>ids.slice(i*40,i*40+40)) : [undefined]
+   let total=0
+   for(const batch of batches){
+    let q=client.from(spec.table).select('id',{count:'exact',head:true})
+    for(const f of spec.filters)q=q.eq(f.column,f.value)
+    if(batch)q=q.in(spec.table==='supervision_assignments'?'id':'assignment_id',batch)
+    const r=await q
+    if(r.error||r.count===null)return [spec.id,null] as const
+    total+=r.count
+   }
+   return [spec.id,total] as const
   }catch{return [spec.id,null] as const}
  }))
  return Object.fromEntries(entries)
+}
+
+export type ReportSelection={cycleId:string;teacherId:string}
+export type ReportAssignment={id:string;cycle_id:string;teacher_id:string;cycle:{id:string;title:string}|null;teacher:{id:string;display_name:string}|null}
+const REPORT_LIMIT=500
+export async function readReportAssignments(client:SupabaseClient):Promise<ReportAssignment[]>{
+ const rows:ReportAssignment[]=[]
+ for(let start=0;start<=REPORT_LIMIT;start+=100){
+  const r=await client.from('supervision_assignments').select('id,cycle_id,teacher_id,cycle:supervision_cycles!supervision_assignments_cycle_id_fkey(id,title),teacher:profiles!supervision_assignments_teacher_id_fkey(id,display_name)').order('id').range(start,Math.min(start+99,REPORT_LIMIT))
+  if(r.error)throw Error('report_scope')
+  const page=(r.data??[]) as unknown as ReportAssignment[]
+  rows.push(...page)
+  if(rows.length>REPORT_LIMIT)throw Error('report_scope_limit')
+  if(page.length<100)return rows
+ }
+ return rows
+}
+export function scopedAssignmentIds(rows:ReportAssignment[],scope:ReportSelection):string[]{
+ return [...new Set(rows.filter(row=>(!scope.cycleId||row.cycle_id===scope.cycleId)&&(!scope.teacherId||row.teacher_id===scope.teacherId)).map(row=>row.id))]
 }
