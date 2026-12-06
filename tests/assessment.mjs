@@ -57,5 +57,14 @@ try{
  check(ok(await a.c.from('assessment_scores').select('id').eq('assessment_id',draft.id)).length,0,'admin published scores denied')
  await deny(s.c.from('assessment_scores').update({score:1}).eq('id',row.id).select('id').single(),'published score immutable')
  await deny(s.c.from('assessments').update({feedback:'changed'}).eq('id',draft.id).select('id').single(),'published feedback immutable')
+ const dc=ok(await d.c.from('supervision_cycles').insert({school_id:school,title:'Synthetic director self-assignment cycle',starts_on:'2026-12-01',ends_on:'2026-12-31'}).select('id').single()).id
+ const da=ok(await d.c.from('supervision_assignments').insert({cycle_id:dc,teacher_id:t.id,supervisor_id:d.id}).select('id').single()).id
+ ok(await d.c.from('supervision_cycles').update({status:'active'}).eq('id',dc).select('id').single())
+ const dd=ok(await create(d.c,{assignment_id:da,rubric_version:version,feedback:'Synthetic director feedback'}))
+ check(dd.assessor_id,d.id,'same-school explicitly assigned director can evaluate')
+ await deny(create(s.c,{assignment_id:da,rubric_version:version}),'other supervisor cannot score director-assigned work')
+ for(const criterion_id of [c1.id,c2.id])ok(await add(d.c,{assessment_id:dd.id,criterion_id,rubric_version:version,score:4}))
+ check(ok(await release(d.c,dd.id)),dd.id,'explicitly assigned director can publish')
+ check(ok(await t.c.from('assessment_scores').select('id').eq('assessment_id',dd.id)).length,2,'teacher sees director result only after publication')
  console.log('Versioned assessment integration: '+checks+' checks passed')
 }finally{for(const f of [t,s,d,a,u,x])await f.c.auth.signOut()}
