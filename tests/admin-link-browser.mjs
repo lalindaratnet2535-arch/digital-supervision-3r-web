@@ -15,11 +15,12 @@ const browser=await chromium.launch({headless:true})
 try{for(const [width,height,touch,role] of [[390,844,true,'teacher'],[1024,768,true,'supervisor'],[1440,900,false,'director']]){
  const u=await auth(),ctx=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch})
  try{
-  const p=await ctx.newPage();await p.goto('http://127.0.0.1:4173/digital-supervision-3r-web/')
+  const p=await ctx.newPage();await p.goto(process.env.PREVIEW_URL||'http://127.0.0.1:4173/digital-supervision-3r-web/')
   await p.locator('#email').fill(admin.email);await p.locator('#password').fill(admin.password);await p.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
   await p.getByRole('heading',{name:'แดชบอร์ดผู้ดูแลระบบ'}).waitFor({timeout:30000})
   await p.getByRole('navigation',{name:touch?'เมนูมือถือ':'เมนูหลัก',exact:true}).getByRole('button',{name:'จัดการผู้ใช้',exact:true}).click()
-  await p.locator('#link-email').fill(u.email);await p.locator('#link-name').fill('Synthetic link '+role)
+  if(process.env.EXPECT_CREATION_DISABLED==='1'){assert.equal(await p.locator('#account-mode').inputValue(),'existing');assert.equal(await p.locator('#account-mode option[value=new]').isDisabled(),true);assert.equal(await p.locator('#new-password').count(),0);await p.getByText('ระบบสร้างบัญชีใหม่ยังไม่เปิดใช้งาน ขณะนี้รองรับเฉพาะการผูกบัญชีเดิมที่มีอยู่แล้ว',{exact:true}).waitFor();console.log('PASS default release gate '+role)}
+  await p.locator('#account-mode').selectOption('existing');await p.locator('#link-email').fill(u.email);await p.locator('#link-name').fill('Synthetic link '+role)
   await p.locator('#link-school').selectOption(school);await p.locator('#link-role').selectOption(role)
   await p.getByRole('button',{name:'ผูกบัญชีและกำหนดสิทธิ์',exact:true}).click()
   await p.getByText('ผูกบัญชีและกำหนดบทบาทแล้ว',{exact:true}).waitFor()

@@ -22,6 +22,7 @@ jobs:
       - run: npm run build
       - run: npm run test:pwa
       - run: node --experimental-strip-types tests/evidence-links.mjs
+      - run: node --experimental-strip-types tests/account-identity.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -57,6 +58,19 @@ jobs:
           node tests/assessment.mjs
           node tests/development-plans.mjs
           node --experimental-strip-types tests/reporting-dashboard.mjs
+      - name: Verify account creation Edge Function
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          supabase functions serve --help
+          supabase functions serve create-school-user > /tmp/edumentor-edge.log 2>&1 &
+          for i in $(seq 1 40); do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "apikey: $PUBLISHABLE_KEY" -H 'Content-Type: application/json' -d '{}' "$API_URL/functions/v1/create-school-user" || true)
+            if [ "$status" = "401" ] || [ "$status" = "403" ]; then break; fi
+            sleep 1
+          done
+          node tests/admin-create-user.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
@@ -68,6 +82,7 @@ jobs:
           set +a
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY"
+          export VITE_DIRECT_ACCOUNT_CREATION=true
           npm run build
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/edumentor-preview.log 2>&1 &
           for i in $(seq 1 30); do
@@ -79,7 +94,16 @@ jobs:
           node tests/director-browser.mjs
           node tests/pdf-viewer-browser.mjs
           node tests/admin-link-browser.mjs
+          node tests/admin-create-browser.mjs
           node tests/report-print-browser.mjs
+          # Confirm the production-default bundle does not expose account creation.
+          VITE_DIRECT_ACCOUNT_CREATION=false npm run build
+          npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/edumentor-gated-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4174/digital-supervision-3r-web/ >/dev/null; then break; fi
+            sleep 1
+          done
+          EXPECT_CREATION_DISABLED=1 PREVIEW_URL=http://127.0.0.1:4174/digital-supervision-3r-web/ node tests/admin-link-browser.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
