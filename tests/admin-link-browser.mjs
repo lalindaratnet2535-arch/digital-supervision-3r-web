@@ -19,7 +19,7 @@ try{for(const [width,height,touch,role] of [[390,844,true,'teacher'],[1024,768,t
   await p.locator('#email').fill(admin.email);await p.locator('#password').fill(admin.password);await p.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
   await p.getByRole('heading',{name:'แดชบอร์ดผู้ดูแลระบบ'}).waitFor({timeout:30000})
   await p.getByRole('navigation',{name:touch?'เมนูมือถือ':'เมนูหลัก',exact:true}).getByRole('button',{name:'จัดการผู้ใช้',exact:true}).click()
-  await p.locator('#link-uid').fill(u.id);await p.locator('#link-name').fill('Synthetic link '+role)
+  await p.locator('#link-email').fill(u.email);await p.locator('#link-name').fill('Synthetic link '+role)
   await p.locator('#link-school').selectOption(school);await p.locator('#link-role').selectOption(role)
   await p.getByRole('button',{name:'ผูกบัญชีและกำหนดสิทธิ์',exact:true}).click()
   await p.getByText('ผูกบัญชีและกำหนดบทบาทแล้ว',{exact:true}).waitFor()
@@ -28,6 +28,6 @@ try{for(const [width,height,touch,role] of [[390,844,true,'teacher'],[1024,768,t
   await p.getByText('Synthetic link '+role,{exact:true}).waitFor()
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow')
   const c=createClient(url,pub,{auth:{persistSession:false,autoRefreshToken:false}});try{assert.equal(ok(await c.auth.signInWithPassword({email:u.email,password:u.password})).user.id,u.id)}finally{await c.auth.signOut()}
-  console.log('PASS Admin website account linking and login '+role+' '+width+'x'+height)
+  console.log('PASS Admin website email linking and login '+role+' '+width+'x'+height)
  }finally{await ctx.close()}
 }}finally{await browser.close()}
