@@ -73,3 +73,5 @@ console.log('Auth/API and private Storage integration: '+checks+' checks passed 
 
 // Independent video timeline feedback tests (synthetic local stack only).
 await import('./video-feedback.mjs')
+
+await import('./assessment.mjs')
