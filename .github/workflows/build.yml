@@ -86,6 +86,7 @@ jobs:
           node tests/mobile-navigation.mjs
           node tests/director-browser.mjs
           node tests/pdf-viewer-browser.mjs
+          node tests/admin-link-browser.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
