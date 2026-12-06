@@ -41,6 +41,8 @@ for(const role of Object.keys(users)){
  check(await count('supervision_assignments'),['teacher','director','supervisor'].includes(role)?1:0,role+' assignment scope')
  check(await count('lesson_plans'),role==='teacher'?2:['director','supervisor'].includes(role)?1:0,role+' draft access')
  check(await count('messages'),['teacher','supervisor'].includes(role)?1:0,role+' private chat')
+ if(role==='teacher'){const created=await c.from('lesson_plans').insert({assignment_id:assignment,title:'Synthetic draft via API'});check(!created.error,true,'teacher can create draft plan');const reflected=await c.from('reflections').insert({assignment_id:assignment,body:'Synthetic reflection'});check(!reflected.error,true,'teacher can create draft reflection');}
+ if(role==='outside'||role==='unassigned'){const denied=await c.from('reflections').insert({assignment_id:assignment,body:'Synthetic denied reflection'});check(Boolean(denied.error),true,role+' draft write denied')}
  if(role==='teacher'){const escalation=await c.from('user_roles').update({role:'admin'}).eq('user_id',u.id);check(Boolean(escalation.error),true,'teacher cannot self-promote')}
  ok(await c.auth.signOut());check((await c.auth.getSession()).data.session,null,role+' logout')
 }
