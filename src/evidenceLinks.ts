@@ -19,14 +19,15 @@ export function normalizeEvidenceUrl(input:string,kind:EvidenceKind):string|null
    if(path==='/open')id=u.searchParams.get('id')
    if(id&&/^[A-Za-z0-9_-]{10,150}$/.test(id))return 'https://drive.google.com/file/d/'+id+'/view'
   }
-  if(host==='docs.google.com'){
-   id=/^\/document\/d\/([A-Za-z0-9_-]{10,150})(?:\/(?:edit|view|preview))?\/?$/.exec(path)?.[1]??null
-   if(id)return 'https://docs.google.com/document/d/'+id+'/edit'
-  }
   return null
  }catch{return null}
 }
 export function youtubeAt(url:string,seconds:number):string|null{
  const canonical=normalizeEvidenceUrl(url,'video')
  return canonical&&Number.isInteger(seconds)&&seconds>=0?canonical+'&t='+seconds+'s':null
+}
+
+export function drivePdfPreview(url:string):string|null{
+ const canonical=normalizeEvidenceUrl(url,'plan')
+ return canonical?canonical.replace(/\/view$/,'/preview'):null
 }
