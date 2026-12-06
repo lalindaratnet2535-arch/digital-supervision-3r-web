@@ -74,6 +74,7 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/digital-supervision-3r-web/ >/dev/null; then break; fi
             sleep 1
           done
+          node tests/pwa-recovery-browser.mjs
           node tests/mobile-navigation.mjs
           node tests/director-browser.mjs
           node tests/pdf-viewer-browser.mjs
