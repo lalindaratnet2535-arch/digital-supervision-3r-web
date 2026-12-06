@@ -52,3 +52,23 @@ button,input,textarea,select{font:inherit}button{min-height:44px;touch-action:ma
 }
 @media(max-width:600px){.dashboard .content{min-width:0}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Report-only print: browser print/Save as PDF, no remote renderer. */
+.report-print-only{display:none}
+@page{size:A4 portrait;margin:14mm}
+@media print{
+ :root,body{background:white!important;color:#172b42!important}
+ .dashboard:has(.report-print-root){display:block!important;min-height:0!important;background:white!important}
+ .dashboard:has(.report-print-root)>:not(.content),.dashboard:has(.report-print-root)>.content>:not(.report-print-root){display:none!important}
+ .dashboard:has(.report-print-root)>.content{display:block!important;max-width:none!important;width:100%!important;padding:0!important;margin:0!important;overflow:visible!important}
+ .report-print-root{margin:0!important;font-size:10pt;line-height:1.5;color:#172b42!important}
+ .report-print-only{display:block;font-size:11pt;font-weight:700;margin:0 0 4mm}
+ .report-actions,.report-print-root button{display:none!important}
+ .report-header{border-bottom:1px solid #94a3b8;padding-bottom:3mm;break-inside:avoid}
+ .report-group{display:block!important;border:1px solid #cbd5e1!important;border-radius:2mm!important;padding:3mm!important;break-inside:avoid;box-shadow:none!important;margin:3mm 0!important}
+ .report-group h3{font-size:11pt;margin-bottom:1mm}
+ .report-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:2mm!important;margin-top:2mm}
+ .report-grid [data-report-metric]{background:white!important;border:1px solid #e2e8f0;border-radius:1mm;padding:2mm!important;break-inside:avoid}
+ .report-grid strong{font-size:15pt!important}
+ .report-print-root p{overflow-wrap:anywhere}
+}
