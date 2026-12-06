@@ -72,3 +72,9 @@ button,input,textarea,select{font:inherit}button{min-height:44px;touch-action:ma
  .report-grid strong{font-size:15pt!important}
  .report-print-root p{overflow-wrap:anywhere}
 }
+
+/* Keep native pull-to-refresh from restarting the app on touch devices.
+   Manual reload and the in-app data refresh buttons remain available. */
+@media (pointer: coarse) {
+ html { overscroll-behavior-y: contain; }
+}
