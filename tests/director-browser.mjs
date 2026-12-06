@@ -7,8 +7,8 @@ assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secr
 const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
 const ok=r=>{if(r.error)throw Error('Local UI fixture failed');return r.data}
 const school=ok(await admin.from('schools').insert({name:'Synthetic director UI school'}).select('id').single()).id
-async function fixture(role,suffix=''){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic UI '+role+suffix}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id:school}));return {email,password,id:u.id}}
-const d=await fixture('director'),t=await fixture('teacher'),s=await fixture('supervisor'),t2=await fixture('teacher',' Beta')
+async function fixture(role,suffix='',position='academic_head'){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic UI '+role+suffix}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id:school,supervisor_position:role==='supervisor'?position:null}));return {email,password,id:u.id}}
+const d=await fixture('director'),t=await fixture('teacher'),s=await fixture('supervisor'),t2=await fixture('teacher',' Beta'),subject=await fixture('supervisor',' Subject','subject_head'),unplaced=await fixture('supervisor',' Unplaced',null)
 const browser=await chromium.launch({headless:true})
 try{
  for(const [width,height,touch] of [[390,844,true],[1024,768,true],[1440,900,false]]){
@@ -36,13 +36,18 @@ try{
    await p.getByText('เลือกแล้ว 2 คน',{exact:true}).waitFor()
    assert.equal(await p.locator('#assign-supervisor').inputValue(),d.id,'director selected by default')
    const selfAssigned=width===390
-   if(!selfAssigned) await p.locator('#assign-supervisor').selectOption(s.id)
+   const selector=p.locator('#assign-supervisor')
+   assert.match(await selector.locator('option[value="'+s.id+'"]').innerText(),/หัวหน้างานวิชาการ/)
+   assert.match(await selector.locator('option[value="'+subject.id+'"]').innerText(),/หัวหน้ากลุ่มสาระการเรียนรู้/)
+   assert.equal(await selector.locator('option[value="'+unplaced.id+'"]').count(),0)
+   const delegated=width===1024?subject.id:s.id
+   if(!selfAssigned)await selector.selectOption(delegated)
    await p.getByRole('button',{name:'บันทึกการมอบหมาย',exact:true}).click()
    await p.getByText('มอบหมายงานแล้ว 2 คน',{exact:true}).waitFor()
    await p.getByText('ไม่มีครูที่ยังไม่ได้รับมอบหมายในรอบนี้',{exact:true}).waitFor()
    assert.equal(await p.getByRole('button',{name:'บันทึกการมอบหมาย',exact:true}).isEnabled(),false)
    const row=ok(await admin.from('supervision_assignments').select('teacher_id,supervisor_id').eq('cycle_id',cycle.id))
-   assert.deepEqual(row.map(x=>x.teacher_id).sort(),[t.id,t2.id].sort());assert(row.every(x=>x.supervisor_id===(selfAssigned?d.id:s.id)))
+   assert.deepEqual(row.map(x=>x.teacher_id).sort(),[t.id,t2.id].sort());assert(row.every(x=>x.supervisor_id===(selfAssigned?d.id:delegated)))
    const card=p.locator('article').filter({has:p.getByText(title,{exact:true})})
    await card.getByRole('button',{name:'เปิดรอบนิเทศ',exact:true}).click()
    await p.getByText('เปิดรอบนิเทศแล้ว',{exact:true}).waitFor()

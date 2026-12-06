@@ -12,7 +12,7 @@ const deny=async (req,label)=>check(Boolean((await req).error),true,label)
 const school=ok(await root.from('schools').insert({name:'Synthetic existing school'}).select('id').single()).id
 const inactive=ok(await root.from('schools').insert({name:'Synthetic inactive school',active:false}).select('id').single()).id
 async function auth(){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id,c,email}}
-async function user(role,school_id,active=true){const u=await auth();ok(await root.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:u.id,role,school_id,active}));return u}
+async function user(role,school_id,active=true){const u=await auth();ok(await root.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:u.id,role,school_id,active,supervisor_position:(role==='supervisor')?'academic_head':null}));return u}
 const admin=await user('admin',null),director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),disabled=await user('admin',null,false),unlinked=await auth(),bad=await auth(),outsider=await user('teacher',inactive)
 const anon=createClient(url,pub,opts)
 const args={p_user_id:unlinked.id,p_display_name:'Synthetic linked',p_school_id:school,p_role:'teacher'}

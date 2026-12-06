@@ -11,7 +11,7 @@ const schoolIds=[school]
 for(let i=1;i<8;i++)schoolIds.push(ok(await root.from('schools').insert({name:'Synthetic school '+i+' '+randomUUID()}).select('id').single()).id)
 const inactive=ok(await root.from('schools').insert({name:'Synthetic inactive account school',active:false}).select('id').single()).id
 const password=()=>randomBytes(20).toString('hex')+'Aa1!'
-async function fixture(role,school_id,active=true){const email=randomUUID()+'@example.test',pass=password();const id=ok(await root.auth.admin.createUser({email,password:pass,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:id,role,school_id,active}));const c=createClient(url,pub,opt);const s=ok(await c.auth.signInWithPassword({email,password:pass}));return {c,token:s.session.access_token}}
+async function fixture(role,school_id,active=true){const email=randomUUID()+'@example.test',pass=password();const id=ok(await root.auth.admin.createUser({email,password:pass,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:id,role,school_id,active,supervisor_position:(role==='supervisor')?'academic_head':null}));const c=createClient(url,pub,opt);const s=ok(await c.auth.signInWithPassword({email,password:pass}));return {c,token:s.session.access_token}}
 const admin=await fixture('admin',null),teacher=await fixture('teacher',school),director=await fixture('director',school),disabled=await fixture('admin',null,false)
 const payload={email:randomUUID()+'@example.test',password:password(),display_name:'Synthetic new account',school_id:school,role:'teacher',test_account_confirmed:true}
 let checks=0
