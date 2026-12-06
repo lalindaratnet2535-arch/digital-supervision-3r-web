@@ -1,0 +1,33 @@
+name: Import verified lockfile
+on:
+  push:
+    branches: ['feat/web-foundation']
+    paths: ['.github/workflows/import-lockfile.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  import:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/web-foundation'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          run-id: 47625426864
+          github-token: ${{ github.token }}
+          path: /tmp/verified-build
+      - name: Verify exact lockfile and commit only that file
+        run: |
+          echo '985d569a63edc829c165d3098a6db7ef718e4f83a9755f99924304732a244247  /tmp/verified-build/package-lock.json' | sha256sum -c -
+          cp /tmp/verified-build/package-lock.json package-lock.json
+          git add package-lock.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'build: import verified npm lockfile from CI artifact'
+          git push origin HEAD:refs/heads/feat/web-foundation
