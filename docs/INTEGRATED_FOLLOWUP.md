@@ -1,0 +1,2 @@
+# Integrated supervision follow-up
+Combine independently successful PRs #14/#15/#17 against released Admin PR #16 baseline. Preserve reflection, evidence and admin navigation. Combined isolated CI required; IDP proposal migration not hosted. Chat polling only; notifications not automatically generated. Assessment draft only, approved teacher rubric absent and publication disabled. Direct Auth provisioning and email linking separate. No production changes or original research claims.

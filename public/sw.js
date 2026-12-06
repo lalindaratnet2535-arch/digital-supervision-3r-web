@@ -1,6 +1,7 @@
-// Intentionally cache only the public offline notice. No session, API, media, HTML app shell or user data.
-const CACHE='edumentor-offline-v2'
+// Only a public recovery page is cached. No app shell, credentials, API or media.
+const CACHE='edumentor-offline-v3'
 const offline=new URL('offline.html',self.registration.scope).href
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.add(offline)).then(()=>self.skipWaiting()))})
-self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('edumentor-offline-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))})
-self.addEventListener('fetch',event=>{const r=event.request;if(r.method!=='GET'||r.mode!=='navigate'||!r.url.startsWith(self.registration.scope))return;event.respondWith(fetch(r,{cache:'no-store'}).catch(async()=>await caches.match(offline)||new Response('Offline — reconnect and try again',{status:503,headers:{'Content-Type':'text/plain'}})))})
+self.addEventListener('install',event=>{event.waitUntil((async()=>{try{const c=await caches.open(CACHE);await c.add(new Request(offline,{cache:'reload'}))}catch{/* Network-only app must remain usable if cache storage is unavailable. */}await self.skipWaiting()})())})
+self.addEventListener('activate',event=>{event.waitUntil((async()=>{try{const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith('edumentor-offline-')&&k!==CACHE).map(k=>caches.delete(k)))}catch{}await self.clients.claim()})())})
+async function recovery(){try{const c=await caches.open(CACHE);const page=await c.match(offline);if(page)return page}catch{}return new Response('<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EduMentor</title><main><h1>ไม่สามารถเปิดระบบได้</h1><p>ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p><a href="./">โหลดระบบใหม่</a></main></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})}
+self.addEventListener('fetch',event=>{const r=event.request;if(r.method!=='GET'||r.mode!=='navigate'||!r.url.startsWith(self.registration.scope))return;event.respondWith((async()=>{try{const response=await fetch(r,{cache:'no-store'});return response.status>=500?await recovery():response}catch{return recovery()}})())})

@@ -53,6 +53,10 @@ jobs:
           node tests/auth-integration.mjs
           node tests/director-planning.mjs
           node tests/admin-reflection.mjs
+          node tests/conversations.mjs
+          node tests/assessment.mjs
+          node tests/development-plans.mjs
+          node --experimental-strip-types tests/reporting-dashboard.mjs
       - name: Verify account creation Edge Function
         run: |
           set -a
@@ -83,10 +87,13 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/digital-supervision-3r-web/ >/dev/null; then break; fi
             sleep 1
           done
+          node tests/pwa-recovery-browser.mjs
           node tests/mobile-navigation.mjs
           node tests/director-browser.mjs
           node tests/pdf-viewer-browser.mjs
           node tests/admin-link-browser.mjs
+          node tests/admin-create-browser.mjs
+          node tests/report-print-browser.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
