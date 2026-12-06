@@ -13,7 +13,7 @@ const deny=async(r,label)=>check(Boolean((await r).error),true,label)
 const school=ok(await root.from('schools').insert({name:'Synthetic assessment school'}).select('id').single()).id
 const outside=ok(await root.from('schools').insert({name:'Synthetic other assessment school'}).select('id').single()).id
 async function user(role,school_id){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa1!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:id,school_id,role}));const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return{id,c}}
-const t=await user('teacher',school),s=await user('supervisor',school),d=await user('director',school),a=await user('admin',null),u=await user('supervisor',school),x=await user('teacher',outside),t2=await user('teacher',school),fd=await user('director',outside)
+const t=await user('teacher',school),s=await user('supervisor',school),d=await user('director',school),a=await user('admin',null),u=await user('supervisor',school),x=await user('teacher',outside),t2=await user('teacher',school),fd=await user('director',outside),fs=await user('supervisor',outside)
 const cycle=ok(await root.from('supervision_cycles').insert({school_id:school,title:'Synthetic assessment cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
 const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:t.id,supervisor_id:s.id}).select('id').single()).id
 const version='SYNTHETIC-TEST-'+randomUUID()
@@ -26,8 +26,21 @@ try{
  await deny(create(s.c),'unapproved rubric cannot start a draft')
  const inactiveDraft=ok(await root.from('assessments').insert({assignment_id:assignment,assessor_id:s.id,rubric_version:version+'-other'}).select('id').single())
  await deny(release(s.c,inactiveDraft.id),'legacy draft of an unapproved rubric cannot publish')
- await deny(s.c.from('approved_assessment_rubrics').insert({rubric_version:version}),'supervisor cannot approve rubric')
- ok(await root.from('approved_assessment_rubrics').insert({rubric_version:version}))
+ await deny(s.c.from('approved_assessment_rubrics').insert({rubric_version:version,school_id:school}),'supervisor cannot approve rubric')
+ ok(await root.from('approved_assessment_rubrics').insert({rubric_version:version,school_id:school}))
+ const fc=ok(await root.from('supervision_cycles').insert({school_id:outside,title:'Synthetic non-pilot cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
+ const fa=ok(await root.from('supervision_assignments').insert({cycle_id:fc,teacher_id:x.id,supervisor_id:fs.id}).select('id').single()).id
+ check(ok(await fs.c.from('approved_assessment_rubrics').select('rubric_version').eq('rubric_version',version)).length,0,'outside supervisor cannot read pilot approval')
+ check(ok(await x.c.from('assessment_criteria').select('id').eq('rubric_version',version)).length,0,'outside teacher cannot read pilot criteria')
+ check(ok(await t.c.from('assessment_criteria').select('id').eq('rubric_version',version)).length,2,'pilot school teacher can read scoring descriptors')
+ await deny(create(fs.c,{assignment_id:fa,rubric_version:version}),'outside supervisor cannot start a pilot rubric on own cycle')
+ const stale=ok(await root.from('assessments').insert({assignment_id:fa,assessor_id:fs.id,rubric_version:version,feedback:'Synthetic outside legacy feedback'}).select('id').single()).id
+ await deny(fs.c.from('assessment_scores').insert({assessment_id:stale,criterion_id:c1.id,rubric_version:version,score:4}),'outside supervisor cannot score even a legacy draft')
+ for(const criterion_id of [c1.id,c2.id])ok(await root.from('assessment_scores').insert({assessment_id:stale,criterion_id,rubric_version:version,score:4}))
+ await deny(release(fs.c,stale),'outside supervisor cannot publish a fully scored legacy draft')
+ ok(await root.from('supervision_assignments').update({status:'completed'}).eq('id',fa))
+ await deny(fd.c.rpc('close_supervision_cycle',{p_cycle_id:fc}),'outside director cannot close even when their own assignments are all complete')
+
  for(const [name,f] of [['teacher',t],['director',d],['admin',a],['unassigned supervisor',u],['outside teacher',x]])await deny(create(f.c),name+' cannot create assessment')
  await deny(create(s.c,{...payload,rubric_version:'nonexistent'}),'unknown rubric rejected')
  await deny(create(s.c,{...payload,assessor_id:u.id}),'forged assessor denied')
@@ -135,4 +148,4 @@ try{
  await deny(close(d.c,dc),'cannot close a cycle twice')
  await deny(d.c.from('supervision_cycles').update({status:'active'}).eq('id',dc).select('id').single(),'no direct reopening')
  console.log('Versioned assessment and cycle closure integration: '+checks+' checks passed')
-}finally{for(const f of [t,s,d,a,u,x,t2,fd])await f.c.auth.signOut()}
+}finally{for(const f of [t,s,d,a,u,x,t2,fd,fs])await f.c.auth.signOut()}

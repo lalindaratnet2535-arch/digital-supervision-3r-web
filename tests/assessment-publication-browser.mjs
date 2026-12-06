@@ -24,7 +24,7 @@ ok(await root.from('teaching_videos').insert({assignment_id:assignment,title:'Sy
 ok(await root.from('reflections').insert({assignment_id:assignment,body:'Synthetic teacher reflection',status:'submitted'}))
 const rubric_version='SYNTHETIC-BROWSER-'+randomUUID(),feedback='Synthetic approved assessment feedback'
 const criterion=ok(await root.from('assessment_criteria').insert({rubric_version,code:'T01',label:'Synthetic criterion only',description:'5: Synthetic level five\n4: Synthetic level four\n3: Synthetic level three\n2: Synthetic level two\n1: Synthetic level one'}).select('id').single()).id
-ok(await root.from('approved_assessment_rubrics').insert({rubric_version}))
+ok(await root.from('approved_assessment_rubrics').insert({rubric_version,school_id:school}))
 const draft=ok(await root.from('assessments').insert({assignment_id:assignment,assessor_id:s.id,rubric_version,feedback}).select('id').single()).id
 ok(await root.from('assessment_scores').insert({assessment_id:draft,criterion_id:criterion,rubric_version,score:4}))
 const browser=await chromium.launch({headless:true})
