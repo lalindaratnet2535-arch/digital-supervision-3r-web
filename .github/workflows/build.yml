@@ -53,6 +53,7 @@ jobs:
           node tests/auth-integration.mjs
           node tests/director-planning.mjs
           node tests/admin-reflection.mjs
+          node --experimental-strip-types tests/reporting-dashboard.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
