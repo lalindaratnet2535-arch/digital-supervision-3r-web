@@ -12,7 +12,7 @@ async function fixture(role){
  const email=randomUUID()+'@example.test',password=randomBytes(18).toString('hex')+'Aa1!'
  const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id
  ok(await root.from('profiles').insert({id,display_name:'Synthetic publication '+role}))
- ok(await root.from('user_roles').insert({user_id:id,school_id:school,role}))
+ ok(await root.from('user_roles').insert({user_id:id,school_id:school,role,supervisor_position:(role==='supervisor')?'academic_head':null}))
  return {id,email,password}
 }
 const t=await fixture('teacher'),s=await fixture('supervisor'),d=await fixture('director')

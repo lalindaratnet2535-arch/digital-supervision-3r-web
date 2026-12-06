@@ -28,6 +28,13 @@ try{for(const [width,height,touch,role] of [[390,844,true,'teacher'],[1024,768,t
   const linked=ok(await root.from('user_roles').select('school_id,role,active').eq('user_id',u.id).single());assert.equal(linked.school_id,school);assert.equal(linked.role,role);assert.equal(linked.active,true)
   await p.locator('#school-filter').selectOption(schoolName)
   await p.getByText(display,{exact:true}).waitFor()
+  if(role==='supervisor'){
+   const position=p.locator('#sup-pos-'+u.id)
+   await position.selectOption('academic_head')
+   await position.locator('../..').getByRole('button',{name:'บันทึกตำแหน่ง',exact:true}).click()
+   await p.getByText('กำหนดตำแหน่งผู้นิเทศแล้ว',{exact:true}).waitFor()
+   assert.equal(ok(await root.from('user_roles').select('supervisor_position').eq('user_id',u.id).single()).supervisor_position,'academic_head')
+  }
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow')
   const c=createClient(url,pub,{auth:{persistSession:false,autoRefreshToken:false}});try{assert.equal(ok(await c.auth.signInWithPassword({email:u.email,password:u.password})).user.id,u.id)}finally{await c.auth.signOut()}
   console.log('PASS Admin website email linking and login '+role+' '+width+'x'+height)

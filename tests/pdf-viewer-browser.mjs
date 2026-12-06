@@ -7,7 +7,7 @@ assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secr
 const root=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
 const ok=r=>{if(r.error)throw Error('fixture failed: '+(r.error.code||'unknown'));return r.data}
 const school=ok(await root.from('schools').insert({name:'Synthetic PDF UI school'}).select('id').single()).id
-async function fixture(role){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:id,school_id:school,role}));return {id,email,password}}
+async function fixture(role){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:id,school_id:school,role,supervisor_position:(role==='supervisor')?'academic_head':null}));return {id,email,password}}
 const t=await fixture('teacher'),s=await fixture('supervisor')
 const cycle=ok(await root.from('supervision_cycles').insert({school_id:school,title:'Synthetic PDF UI cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
 const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:t.id,supervisor_id:s.id}).select('id').single()).id

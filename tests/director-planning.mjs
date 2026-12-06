@@ -8,8 +8,8 @@ const admin=createClient(url,secret,opts)
 const ok=r=>{if(r.error)throw Error('API fixture failed: '+(r.error.code||r.error.status||'unknown'));return r.data}
 const school=ok(await admin.from('schools').insert({name:'Planning synthetic A'}).select('id').single()).id
 const outside=ok(await admin.from('schools').insert({name:'Planning synthetic B'}).select('id').single()).id
-async function user(role,school_id,active=true){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id,active}));const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id:u.id,c}}
-const director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),foreign=await user('teacher',outside),other=await user('director',outside),disabled=await user('teacher',school,false),second=await user('teacher',school),third=await user('teacher',school),root=await user('admin',null)
+async function user(role,school_id,active=true,position='academic_head'){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id,active,supervisor_position:role==='supervisor'?position:null}));const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id:u.id,c}}
+const director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),foreign=await user('teacher',outside),other=await user('director',outside),disabled=await user('teacher',school,false),second=await user('teacher',school),third=await user('teacher',school),root=await user('admin',null),unplaced=await user('supervisor',school,true,null)
 let checks=0
 const check=(actual,expected,label)=>{assert.equal(actual,expected,label);checks++;console.log('PASS '+label)}
 const deny=async (req,label)=>check(Boolean((await req).error),true,label)
@@ -33,6 +33,17 @@ try{
  await deny(assignments(d).insert({...assignment,teacher_id:foreign.id}),'cross-school participant rejected')
  await deny(assignments(d).insert({...assignment,teacher_id:disabled.id}),'inactive participant rejected')
  await deny(assignments(d).insert({...assignment,teacher_id:supervisor.id,supervisor_id:teacher.id}),'incorrect roles rejected')
+ const position=(c,id,v)=>c.from('user_roles').update({supervisor_position:v}).eq('user_id',id).select('supervisor_position').single()
+ const subjectAssignment={...assignment,supervisor_id:unplaced.id}
+ await deny(assignments(d).insert(subjectAssignment),'supervisor account without appointment is not eligible')
+ await deny(position(unplaced.c,unplaced.id,'subject_head'),'supervisor cannot self-appoint')
+ await deny(position(d,unplaced.id,'subject_head'),'director cannot set account appointment')
+ await deny(position(root.c,teacher.id,'academic_head'),'admin cannot attach a supervisor appointment to teacher role')
+ await deny(position(root.c,unplaced.id,'ordinary'),'admin cannot grant an unrecognized position')
+ check(ok(await position(root.c,unplaced.id,'subject_head')).supervisor_position,'subject_head','admin appoints subject head')
+ const extraCycle=ok(await cycles(d).insert({...cycleData,title:'Synthetic subject leader cycle'}).select('id').single())
+ check(ok(await assignments(d).insert({...subjectAssignment,cycle_id:extraCycle.id}).select('status').single()).status,'assigned','director can delegate to appointed subject head')
+
  const notices=(client,id)=>client.from('notifications').select('id,recipient_id,event_key,read_at').eq('assignment_id',id).eq('event_key','cycle_activated')
  const a=ok(await assignments(d).insert(assignment).select('id,status').single())
  check(a.status,'assigned','director assigns active same-school pair and reads returning row')
@@ -76,4 +87,4 @@ try{
  await deny(cycles(d).delete().eq('id',c.id),'director cannot delete cycle')
  await deny(createClient(url,pub,opts).from('supervision_cycles').insert(cycleData),'anonymous cannot create cycle')
  console.log('Director planning integration: '+checks+' checks passed (isolated local stack)')
-}finally{for(const x of [director,teacher,supervisor,foreign,other,disabled,second,third,root])await x.c.auth.signOut()}
+}finally{for(const x of [director,teacher,supervisor,foreign,other,disabled,second,third,root,unplaced])await x.c.auth.signOut()}

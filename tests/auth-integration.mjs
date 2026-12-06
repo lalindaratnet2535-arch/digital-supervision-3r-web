@@ -19,7 +19,7 @@ for(const role of ['admin','director','supervisor','teacher','outside','unassign
  const auth=ok(await admin.auth.admin.createUser({email,password,email_confirm:true}))
  const id=auth.user.id
  ok(await admin.from('profiles').insert({id,display_name:'Synthetic '+role}))
- ok(await admin.from('user_roles').insert({user_id:id,role:role==='outside'?'teacher':role==='unassigned'?'supervisor':role,school_id:role==='admin'?null:role==='outside'?schoolB:schoolA}))
+ ok(await admin.from('user_roles').insert({user_id:id,role:role==='outside'?'teacher':role==='unassigned'?'supervisor':role,school_id:role==='admin'?null:role==='outside'?schoolB:schoolA,supervisor_position:(role==='supervisor'||role==='unassigned')?'academic_head':null}))
  users[role]={id,email,password}
 }
 const cycle=ok(await admin.from('supervision_cycles').insert({school_id:schoolA,title:'Synthetic cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id

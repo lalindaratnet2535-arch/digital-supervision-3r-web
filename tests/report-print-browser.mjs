@@ -7,7 +7,7 @@ assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secr
 const root=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
 const ok=r=>{if(r.error)throw Error('Local fixture failed: '+(r.error.code||'unknown'));return r.data}
 const school=ok(await root.from('schools').insert({name:'Synthetic print school'}).select('id').single()).id
-async function user(role){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa1!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic print '+role}));ok(await root.from('user_roles').insert({user_id:id,role,school_id:role==='admin'?null:school}));return{email,password,id}}
+async function user(role){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa1!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic print '+role}));ok(await root.from('user_roles').insert({user_id:id,role,school_id:role==='admin'?null:school,supervisor_position:(role==='supervisor')?'academic_head':null}));return{email,password,id}}
 const browser=await chromium.launch({headless:true})
 try{
  for(const [role,width,height,touch] of [['admin',1440,900,false],['director',1024,768,true],['supervisor',390,844,true],['teacher',390,844,true]]){
