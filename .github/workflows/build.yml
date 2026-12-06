@@ -82,6 +82,7 @@ jobs:
           set +a
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY"
+          export VITE_DIRECT_ACCOUNT_CREATION=true
           npm run build
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/edumentor-preview.log 2>&1 &
           for i in $(seq 1 30); do
@@ -95,6 +96,14 @@ jobs:
           node tests/admin-link-browser.mjs
           node tests/admin-create-browser.mjs
           node tests/report-print-browser.mjs
+          # Confirm the production-default bundle does not expose account creation.
+          VITE_DIRECT_ACCOUNT_CREATION=false npm run build
+          npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/edumentor-gated-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4174/digital-supervision-3r-web/ >/dev/null; then break; fi
+            sleep 1
+          done
+          EXPECT_CREATION_DISABLED=1 PREVIEW_URL=http://127.0.0.1:4174/digital-supervision-3r-web/ node tests/admin-link-browser.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
