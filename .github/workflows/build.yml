@@ -58,19 +58,20 @@ jobs:
           node --experimental-strip-types tests/assessment.mjs
           node tests/development-plans.mjs
           node --experimental-strip-types tests/reporting-dashboard.mjs
-      - name: Verify account creation Edge Function
+      - name: Verify account creation and password reset Edge Functions
         run: |
           set -a
           eval "$(supabase status -o env)"
           set +a
           supabase functions serve --help
-          supabase functions serve create-school-user > /tmp/edumentor-edge.log 2>&1 &
+          supabase functions serve > /tmp/edumentor-edge.log 2>&1 &
           for i in $(seq 1 40); do
             status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "apikey: $PUBLISHABLE_KEY" -H 'Content-Type: application/json' -d '{}' "$API_URL/functions/v1/create-school-user" || true)
             if [ "$status" = "401" ] || [ "$status" = "403" ]; then break; fi
             sleep 1
           done
           node tests/admin-create-user.mjs
+          node tests/admin-password-reset.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
