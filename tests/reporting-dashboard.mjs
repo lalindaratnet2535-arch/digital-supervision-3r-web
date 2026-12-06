@@ -14,7 +14,7 @@ const t=await fixture('teacher',school),s=await fixture('supervisor',school),d=a
 async function assignment(sc,teacher,supervisor){const cycle=ok(await root.from('supervision_cycles').insert({school_id:sc,title:'Synthetic report cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id;return ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:teacher,supervisor_id:supervisor}).select('id').single()).id}
 const own=await assignment(school,t.id,s.id),foreign=await assignment(outside,x.id,y.id)
 for(const id of [own,foreign]){
- ok(await root.from('lesson_plans').insert([{assignment_id:id,title:'Synthetic submitted plan',status:'submitted'},{assignment_id:id,title:'Synthetic draft plan'}]))
+ ok(await root.from('lesson_plans').insert([{assignment_id:id,title:'Synthetic submitted plan',status:'submitted'},{assignment_id:id,title:'Synthetic draft plan',status:'draft'}]))
  ok(await root.from('teaching_videos').insert({assignment_id:id,title:'Synthetic submitted video',duration_seconds:30,status:'submitted'}))
  ok(await root.from('reflections').insert({assignment_id:id,body:'Synthetic submitted reflection',status:'submitted'}))
  ok(await root.from('development_plans').insert([{assignment_id:id,goal:'Synthetic planned goal',status:'planned'},{assignment_id:id,goal:'Synthetic completed goal',status:'completed'}]))
