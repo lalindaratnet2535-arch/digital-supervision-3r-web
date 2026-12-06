@@ -39,4 +39,21 @@ try{
  await page.locator('#email').waitFor({timeout:30000})
  console.log('PASS startup failure and manual recovery')
  }finally{await ctx.close()}
+ // Simulate a browser-wide Web Locks stall during SDK session restoration.
+ const stalled=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'})
+ try{
+  await stalled.addInitScript(()=>{
+   if(navigator.locks){
+    const request=navigator.locks.request.bind(navigator.locks)
+    Object.defineProperty(navigator.locks,'request',{value:(name,...args)=>String(name).startsWith('lock:sb-')?new Promise(()=>{}):request(name,...args)})
+   }
+  })
+  const page=await stalled.newPage()
+  await page.goto(base,{waitUntil:'domcontentloaded'})
+  await page.getByText('ไม่สามารถเริ่มต้นระบบได้ในเวลาที่กำหนด',{exact:true}).waitFor({timeout:20000})
+  assert.equal(await page.locator('#email').count(),0)
+  await page.getByRole('button',{name:'โหลดระบบใหม่'}).waitFor()
+  await page.getByRole('link',{name:'ลองเปิดในเบราว์เซอร์'}).waitFor()
+  console.log('PASS stalled Auth initialization presents bounded recovery without bypassing Auth')
+ }finally{await stalled.close()}
 }finally{await browser.close()}
