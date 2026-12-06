@@ -21,6 +21,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run test:pwa
+      - run: node --experimental-strip-types tests/evidence-links.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -70,6 +71,7 @@ jobs:
           done
           node tests/mobile-navigation.mjs
           node tests/director-browser.mjs
+          node tests/pdf-viewer-browser.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup

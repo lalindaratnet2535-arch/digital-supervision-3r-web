@@ -70,3 +70,6 @@ try{
  check(Boolean((await outside.storage.from('teaching-videos').download(v.object_path)).error),true,'cross-school video denied')
 }finally{for(const c of [teacher,supervisor,outside])await c.auth.signOut()}
 console.log('Auth/API and private Storage integration: '+checks+' checks passed (isolated local stack; synthetic file payloads, not playable media)')
+
+// Independent video timeline feedback tests (synthetic local stack only).
+await import('./video-feedback.mjs')
