@@ -53,6 +53,9 @@ jobs:
           node tests/auth-integration.mjs
           node tests/director-planning.mjs
           node tests/admin-reflection.mjs
+          node tests/conversations.mjs
+          node tests/assessment.mjs
+          node tests/development-plans.mjs
           node --experimental-strip-types tests/reporting-dashboard.mjs
       - name: Install Chromium for mobile navigation tests
         run: |

@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import {createClient} from '@supabase/supabase-js'
+import {randomUUID,randomBytes} from 'node:crypto'
+const url=process.env.API_URL,pub=process.env.PUBLISHABLE_KEY||process.env.ANON_KEY,secret=process.env.SECRET_KEY||process.env.SERVICE_ROLE_KEY
+assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secret,'isolated local only')
+const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}
+const root=createClient(url,secret,opts)
+const ok=r=>{if(r.error)throw Error('Fixture error: '+(r.error.code||r.error.status||'unknown'));return r.data}
+let checks=0
+const check=(a,b,label)=>{assert.equal(a,b,label);checks++;console.log('PASS '+label)}
+const deny=async(r,label)=>check(Boolean((await r).error),true,label)
+const school=ok(await root.from('schools').insert({name:'Synthetic assessment school'}).select('id').single()).id
+const outside=ok(await root.from('schools').insert({name:'Synthetic other assessment school'}).select('id').single()).id
+async function user(role,school_id){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa1!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;ok(await root.from('profiles').insert({id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:id,school_id,role}));const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return{id,c}}
+const t=await user('teacher',school),s=await user('supervisor',school),d=await user('director',school),a=await user('admin',null),u=await user('supervisor',school),x=await user('teacher',outside)
+const cycle=ok(await root.from('supervision_cycles').insert({school_id:school,title:'Synthetic assessment cycle',starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
+const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:t.id,supervisor_id:s.id}).select('id').single()).id
+const version='SYNTHETIC-TEST-'+randomUUID()
+const criteria=ok(await root.from('assessment_criteria').insert([{rubric_version:version,code:'T01',label:'Synthetic fixture A'},{rubric_version:version,code:'T02',label:'Synthetic fixture B'},{rubric_version:version+'-other',code:'T01',label:'Synthetic fixture other'}]).select('id,rubric_version,code'))
+const c1=criteria.find(c=>c.rubric_version===version&&c.code==='T01'),c2=criteria.find(c=>c.rubric_version===version&&c.code==='T02'),other=criteria.find(c=>c.rubric_version!==version)
+const payload={assignment_id:assignment,rubric_version:version}
+const create=(client,p=payload)=>client.from('assessments').insert(p).select('id,status,assessor_id').single()
+try{
+ for(const [name,f] of [['teacher',t],['director',d],['admin',a],['unassigned supervisor',u],['outside teacher',x]])await deny(create(f.c),name+' cannot create assessment')
+ await deny(create(s.c,{...payload,rubric_version:'nonexistent'}),'unknown rubric rejected')
+ await deny(create(s.c,{...payload,assessor_id:u.id}),'forged assessor denied')
+ const draft=ok(await create(s.c));check(draft.status,'draft','assessment draft created');check(draft.assessor_id,s.id,'assessor identity')
+ const score={assessment_id:draft.id,criterion_id:c1.id,rubric_version:version,score:3,comment:'Synthetic comment'}
+ const add=(client,p=score)=>client.from('assessment_scores').insert(p).select('id,score').single()
+ await deny(add(t.c),'teacher cannot score')
+ await deny(add(u.c),'unassigned supervisor cannot score')
+ await deny(add(s.c,{...score,score:0}),'score below range denied')
+ await deny(add(s.c,{...score,score:6}),'score above range denied')
+ await deny(add(s.c,{...score,criterion_id:other.id}),'wrong criterion version denied')
+ const row=ok(await add(s.c));check(row.score,3,'draft score saved')
+ await deny(add(s.c),'duplicate criterion denied')
+ check(ok(await s.c.from('assessment_scores').update({score:4}).eq('id',row.id).select('score').single()).score,4,'draft score updated')
+ check(ok(await add(s.c,{...score,criterion_id:c2.id,score:5})).score,5,'second score saved')
+ check(ok(await s.c.from('assessments').update({feedback:'Synthetic feedback'}).eq('id',draft.id).select('feedback').single()).feedback,'Synthetic feedback','feedback saved')
+ for(const [name,f] of [['teacher',t],['director',d],['admin',a],['unassigned',u],['outside',x]]){check(ok(await f.c.from('assessments').select('id').eq('id',draft.id)).length,0,name+' cannot read draft');check(ok(await f.c.from('assessment_scores').select('id').eq('assessment_id',draft.id)).length,0,name+' cannot read draft scores')}
+ await deny(s.c.from('assessments').update({status:'published'}).eq('id',draft.id).select('id').single(),'direct publish denied')
+ // Trusted synthetic fixture only: verifies existing published read/immutability, not a publication mechanism.
+ ok(await root.from('assessments').update({status:'published'}).eq('id',draft.id))
+ check(ok(await t.c.from('assessment_scores').select('id').eq('assessment_id',draft.id)).length,2,'assigned teacher published scores')
+ check(ok(await d.c.from('assessment_scores').select('id').eq('assessment_id',draft.id)).length,2,'director published scores')
+ check(ok(await x.c.from('assessment_scores').select('id').eq('assessment_id',draft.id)).length,0,'outside published scores denied')
+ check(ok(await a.c.from('assessment_scores').select('id').eq('assessment_id',draft.id)).length,0,'admin published scores denied')
+ await deny(s.c.from('assessment_scores').update({score:1}).eq('id',row.id).select('id').single(),'published score immutable')
+ await deny(s.c.from('assessments').update({feedback:'changed'}).eq('id',draft.id).select('id').single(),'published feedback immutable')
+ console.log('Versioned assessment integration: '+checks+' checks passed')
+}finally{for(const f of [t,s,d,a,u,x])await f.c.auth.signOut()}
