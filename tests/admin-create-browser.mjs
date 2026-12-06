@@ -22,8 +22,8 @@ try{
  await p.goto('http://127.0.0.1:4173/digital-supervision-3r-web/')
  await p.locator('#email').fill(admin.email);await p.locator('#password').fill(admin.password);await p.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
  await p.getByRole('navigation',{name:touch?'เมนูมือถือ':'เมนูหลัก',exact:true}).getByRole('button',{name:'จัดการผู้ใช้',exact:true}).click()
- const email=randomUUID()+'@example.test',password=pass(),name='Synthetic direct '+role
- await p.locator('#link-email').fill(email);await p.locator('#new-password').fill(password);await p.locator('#link-name').fill(name);await p.locator('#link-school').selectOption(school);await p.locator('#link-role').selectOption(role)
+ const username='test_'+randomBytes(8).toString('hex'),email=username+'@users.edumentor.invalid',password=pass(),name='Synthetic direct '+role
+ await p.locator('#link-email').fill(username);await p.locator('#new-password').fill(password);await p.locator('#link-name').fill(name);await p.locator('#link-school').selectOption(school);await p.locator('#link-role').selectOption(role)
  const form=p.locator('form').filter({has:p.locator('#account-mode')});assert.equal(await form.locator('#link-uid').count(),0);assert.equal(await form.locator('a[href*="supabase.com/dashboard"]').count(),0)
  await form.getByRole('checkbox').check()
  await form.getByRole('button',{name:'สร้างบัญชีผู้ใช้งาน',exact:true}).click()
@@ -32,7 +32,9 @@ try{
  const c=createClient(url,pub,opts);try{const u=ok(await c.auth.signInWithPassword({email,password})).user;const row=ok(await c.from('user_roles').select('school_id,role,active').eq('user_id',u.id).single());assert.equal(row.school_id,school);assert.equal(row.role,role);assert.equal(row.active,true)}finally{await c.auth.signOut()}
  await p.getByText(name,{exact:true}).waitFor()
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
- console.log('PASS single-step website account creation and login '+role+' '+width+'x'+height)
+ const newContext=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch})
+ try{const login=await newContext.newPage();await login.goto('http://127.0.0.1:4173/digital-supervision-3r-web/');await login.locator('#email').fill(username.toUpperCase());await login.locator('#password').fill(password);await login.locator('.login-form button[type=submit], .login-form button:not([type])').first().click();await login.getByRole('heading',{name:role==='teacher'?'แดชบอร์ดครูผู้รับการนิเทศ':role==='supervisor'?'แดชบอร์ดผู้นิเทศ':'แดชบอร์ดผู้บริหารสถานศึกษา'}).waitFor({timeout:30000})}finally{await newContext.close()}
+ console.log('PASS single-step website username account creation and username login '+role+' '+width+'x'+height)
  }finally{await ctx.close()}
  }
 }finally{await browser.close()}
