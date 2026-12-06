@@ -1,0 +1,54 @@
+name: Web build and Auth integration
+on:
+  push:
+    branches: [main, 'feat/web-foundation']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: dist/
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Initialize isolated local Supabase
+        run: |
+          supabase init
+          supabase start
+      - name: Test actual Auth and RLS via local APIs
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          node tests/auth-integration.mjs
+      - name: Stop isolated stack
+        if: always()
+        run: supabase stop --no-backup
