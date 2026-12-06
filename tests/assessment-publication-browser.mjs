@@ -15,10 +15,13 @@ async function fixture(role){
  ok(await root.from('user_roles').insert({user_id:id,school_id:school,role}))
  return {id,email,password}
 }
-const t=await fixture('teacher'),s=await fixture('supervisor')
+const t=await fixture('teacher'),s=await fixture('supervisor'),d=await fixture('director')
 const title='Synthetic publication cycle'
 const cycle=ok(await root.from('supervision_cycles').insert({school_id:school,title,starts_on:'2026-12-01',ends_on:'2026-12-31',status:'active'}).select('id').single()).id
 const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:cycle,teacher_id:t.id,supervisor_id:s.id}).select('id').single()).id
+ok(await root.from('lesson_plans').insert({assignment_id:assignment,title:'Synthetic PDF',status:'submitted',external_url:'https://drive.google.com/file/d/Synthetic123/view',external_share_confirmed:true}))
+ok(await root.from('teaching_videos').insert({assignment_id:assignment,title:'Synthetic lesson clip',duration_seconds:100,status:'submitted',external_url:'https://www.youtube.com/watch?v=Synthetic12',external_share_confirmed:true}))
+ok(await root.from('reflections').insert({assignment_id:assignment,body:'Synthetic teacher reflection',status:'submitted'}))
 const rubric_version='SYNTHETIC-BROWSER-'+randomUUID(),feedback='Synthetic approved assessment feedback'
 const criterion=ok(await root.from('assessment_criteria').insert({rubric_version,code:'T01',label:'Synthetic criterion only'}).select('id').single()).id
 ok(await root.from('approved_assessment_rubrics').insert({rubric_version}))
@@ -41,6 +44,9 @@ try{
  await teacher.getByText('ยังไม่มีผลประเมินที่เผยแพร่และเข้าถึงได้',{exact:true}).waitFor()
  assert.equal(await teacher.getByText(feedback,{exact:true}).count(),0)
  const supervisor=await open(s,{width:1024,height:768})
+ const director=await open(d,{width:390,height:844})
+ const closeButton=director.getByRole('button',{name:'ปิดรอบนิเทศ',exact:true})
+ assert.equal(await closeButton.isEnabled(),false)
  const activate=supervisor.getByRole('button',{name:'เผยแพร่ผลประเมิน',exact:true})
  await activate.waitFor()
  assert.equal(await activate.isEnabled(),false)
@@ -51,6 +57,15 @@ try{
  await teacher.getByRole('heading',{name:'การประเมินการจัดการเรียนรู้',exact:true}).locator('..').getByRole('button',{name:'รีเฟรช',exact:true}).click()
  await teacher.getByText(feedback,{exact:true}).waitFor()
  await teacher.getByText('คะแนน: 4 / 5',{exact:true}).waitFor()
- for(const page of [teacher,supervisor])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow')
+ supervisor.once('dialog',dialog=>dialog.accept())
+ await supervisor.getByRole('button',{name:'ยืนยันนิเทศเสร็จ',exact:true}).click()
+ await supervisor.getByText('ยืนยันนิเทศเสร็จแล้ว',{exact:true}).waitFor()
+ await director.getByRole('button',{name:'อัปเดตสถานะรอบ',exact:true}).click()
+ await director.getByText('นิเทศเสร็จ 1 จาก 1 คน',{exact:true}).waitFor()
+ director.once('dialog',dialog=>dialog.accept())
+ await closeButton.click()
+ await director.getByText('ปิดรอบนิเทศแล้ว',{exact:true}).waitFor()
+ assert.equal(ok(await root.from('supervision_cycles').select('status').eq('id',cycle).single()).status,'closed')
+ for(const page of [teacher,supervisor,director])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow')
  console.log('PASS teacher mobile does not see drafts, supervisor tablet publishes explicitly, and teacher mobile receives the published result')
 }finally{await browser.close()}
