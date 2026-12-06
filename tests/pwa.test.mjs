@@ -12,3 +12,5 @@ assert(css.includes('(max-width:1366px) and (pointer:coarse)'));assert(css.inclu
 
 for(const [name,n] of [['favicon-32.png',32],['favicon-48.png',48],['icon-maskable.png',512]]){const b=readFileSync('dist/icons/'+name);assert.equal(b.readUInt32BE(16),n);assert.equal(b.readUInt32BE(20),n)}
 assert(html.includes('/digital-supervision-3r-web/icons/favicon-32.png'));assert(html.includes('/digital-supervision-3r-web/icons/favicon-48.png'));assert(m.icons.some(i=>i.src==='icons/icon-maskable.png'&&i.purpose==='maskable'));assert(readFileSync('assets/brand-icon.png').subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));console.log('Brand icon asset, favicon paths and maskable checks passed')
+
+assert(html.includes('startup-status'));assert(sw.includes('edumentor-offline-v3'));assert(readFileSync('src/main.tsx','utf8').includes("updateViaCache:'none'"));console.log('PWA startup recovery static checks passed')
