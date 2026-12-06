@@ -44,6 +44,10 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
+          supabase migration new development_plan_lifecycle
+          migration=$(find supabase/migrations -name '*_development_plan_lifecycle.sql' -print -quit)
+          test -n "$migration"
+          cp supabase/proposals/development_plan_lifecycle.sql "$migration"
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |
@@ -53,6 +57,9 @@ jobs:
           node tests/auth-integration.mjs
           node tests/director-planning.mjs
           node tests/admin-reflection.mjs
+          node tests/conversations.mjs
+          node tests/assessment.mjs
+          node tests/development-plans.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
