@@ -9,7 +9,7 @@ const ok=r=>{if(r.error)throw Error('API fixture failed: '+(r.error.code||r.erro
 const school=ok(await admin.from('schools').insert({name:'Planning synthetic A'}).select('id').single()).id
 const outside=ok(await admin.from('schools').insert({name:'Planning synthetic B'}).select('id').single()).id
 async function user(role,school_id,active=true){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id,active}));const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id:u.id,c}}
-const director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),foreign=await user('teacher',outside),other=await user('director',outside),disabled=await user('teacher',school,false),root=await user('admin',null)
+const director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),foreign=await user('teacher',outside),other=await user('director',outside),disabled=await user('teacher',school,false),second=await user('teacher',school),root=await user('admin',null)
 let checks=0
 const check=(actual,expected,label)=>{assert.equal(actual,expected,label);checks++;console.log('PASS '+label)}
 const deny=async (req,label)=>check(Boolean((await req).error),true,label)
@@ -34,7 +34,9 @@ try{
  await deny(assignments(d).insert({...assignment,teacher_id:disabled.id}),'inactive participant rejected')
  await deny(assignments(d).insert({...assignment,teacher_id:supervisor.id,supervisor_id:teacher.id}),'incorrect roles rejected')
  const a=ok(await assignments(d).insert(assignment).select('id,status').single())
- check(a.status,'assigned','director assigns active same-school pair')
+ check(a.status,'assigned','director assigns active same-school pair and reads returning row')
+ check(ok(await assignments(d).select('id').eq('id',a.id)).length,1,'director reads newly assigned row')
+ check(ok(await assignments(other.c).select('id').eq('id',a.id)).length,0,'foreign director denied read')
  await deny(assignments(d).insert(assignment),'duplicate assignment rejected')
  check(ok(await assignments(teacher.c).select('id').eq('id',a.id)).length,1,'teacher reads own assignment')
  check(ok(await assignments(supervisor.c).select('id').eq('id',a.id)).length,1,'supervisor reads own assignment')
@@ -44,7 +46,7 @@ try{
  await deny(cycles(d).update({school_id:outside}).eq('id',c.id),'director cannot change school')
  await deny(cycles(d).update({status:'closed'}).eq('id',c.id).select('id').single(),'cannot skip to closed')
  check(ok(await cycles(d).update({status:'active'}).eq('id',c.id).select('status').single()).status,'active','director activates assigned cycle')
- await deny(assignments(d).insert(assignment),'active cycle rejects new assignments')
+ await deny(assignments(d).insert({...assignment,teacher_id:second.id}),'active cycle rejects new distinct assignment')
  await deny(cycles(d).update({status:'planned'}).eq('id',c.id).select('id').single(),'cannot reopen to planned')
  const draft=ok(await teacher.c.from('reflections').insert({assignment_id:a.id,body:'Synthetic active draft'}).select('id').single())
  check(Boolean(draft.id),true,'active cycle accepts own teacher draft')
@@ -52,4 +54,4 @@ try{
  await deny(cycles(d).delete().eq('id',c.id),'director cannot delete cycle')
  await deny(createClient(url,pub,opts).from('supervision_cycles').insert(cycleData),'anonymous cannot create cycle')
  console.log('Director planning integration: '+checks+' checks passed (isolated local stack)')
-}finally{for(const x of [director,teacher,supervisor,foreign,other,disabled,root])await x.c.auth.signOut()}
+}finally{for(const x of [director,teacher,supervisor,foreign,other,disabled,second,root])await x.c.auth.signOut()}
