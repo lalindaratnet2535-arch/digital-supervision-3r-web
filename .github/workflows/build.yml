@@ -98,6 +98,7 @@ jobs:
           node tests/admin-create-browser.mjs
           node tests/report-print-browser.mjs
           node tests/assessment-publication-browser.mjs
+          node tests/capture-supervision-screens.mjs
           # Confirm the production-default bundle does not expose account creation.
           VITE_DIRECT_ACCOUNT_CREATION=false npm run build
           npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/edumentor-gated-preview.log 2>&1 &
@@ -106,6 +107,12 @@ jobs:
             sleep 1
           done
           EXPECT_CREATION_DISABLED=1 PREVIEW_URL=http://127.0.0.1:4174/digital-supervision-3r-web/ node tests/admin-link-browser.mjs
+      - name: Upload ten synthetic supervision screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: supervision-screens-desktop-and-mobile
+          path: screenshots/*.png
+          if-no-files-found: error
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
