@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {createClient} from '@supabase/supabase-js'
 import {randomUUID,randomBytes} from 'node:crypto'
-import {readReport,reportGroups} from '../src/reportMetrics.ts'
+import {readReport,reportGroups,readReportAssignments,scopedAssignmentIds} from '../src/reportMetrics.ts'
 const url=process.env.API_URL,pub=process.env.PUBLISHABLE_KEY||process.env.ANON_KEY,secret=process.env.SECRET_KEY||process.env.SERVICE_ROLE_KEY
 assert(url&&['localhost','127.0.0.1'].includes(new URL(url).hostname)&&pub&&secret,'isolated local only')
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}
@@ -36,6 +36,23 @@ try{
  const outsideReport=await readReport(x.c,'teacher');check(outsideReport.plan,1,'outside sees own plan only');check(outsideReport.published,1,'outside sees own published result only')
  const admin=await readReport(a.c,'admin');check(admin.plan,undefined,'admin has no teaching metric');check(admin.published,undefined,'admin has no result metric')
  for(const m of reportGroups('admin').flatMap(g=>g.metrics)){let q=root.from(m.table).select('id',{count:'exact',head:true});for(const f of m.filters)q=q.eq(f.column,f.value);const result=await q;assert(!result.error);check(admin[m.id],result.count,'admin scoped '+m.id)}
+ const scopeOther=await assignment(school,u.id,s.id)
+ ok(await root.from('lesson_plans').insert({assignment_id:scopeOther,title:'Synthetic other scoped plan',status:'submitted'}))
+ const options=await readReportAssignments(d.c)
+ assert.deepEqual(new Set(options.map(row=>row.id)),new Set([own,scopeOther]))
+ assert(options.every(row=>typeof row.cycle?.title==='string'&&typeof row.teacher?.display_name==='string'),'scope labels visible to director')
+ check(options.some(row=>row.id===foreign),false,'director scope omits other school')
+ const chosen=options.find(row=>row.id===own)
+ const ids=scopedAssignmentIds(options,{cycleId:chosen.cycle_id,teacherId:t.id})
+ assert.deepEqual(ids,[own])
+ const result=await readReport(d.c,'director',ids)
+ check(result.assigned,1,'single selected assignment')
+ check(result.plan,1,'selected assignment plans only')
+ check(result.published,1,'selected assignment results only')
+ check((await readReport(d.c,'director',[foreign])).assigned,0,'RLS still denies foreign assignment even when passed directly')
+ check((await readReport(d.c,'director',[])).plan,0,'empty scope does not return overall totals')
+ check((await readReportAssignments(t.c)).length,1,'teacher scope limited to own assignments')
+ check((await readReportAssignments(s.c)).some(row=>row.id===foreign),false,'supervisor scope omits unassigned work')
  const bad={from(){throw Error('synthetic network failure')}};const failed=await readReport(bad,'teacher');check(Object.values(failed).every(n=>n===null),true,'errors are not displayed as zero')
  console.log('Reporting dashboard integration: '+checks+' checks passed')
 }finally{for(const f of [t,s,d,a,u,x,y])await f.c.auth.signOut()}
