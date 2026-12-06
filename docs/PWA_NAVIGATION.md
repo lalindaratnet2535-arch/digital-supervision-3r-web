@@ -1,0 +1,5 @@
+# PWA navigation and tablet design (SYS-07 / T07)
+- Guest navigation: login, about, install; signed-in navigation: home, supervision/schools, account. SVG icons; no protected content before authentication.
+- At widths <=1024 CSS px, or touch-primary / standalone display up to 1366 CSS px, use fixed bottom navigation; wide mouse/desktop view keeps sidebar. Tablet cards use three columns, responsive two-panel login on larger screens, stacked login on smaller portrait screens. Safe-area and landscape padding; minimum touch target 44px. Noto Sans Thai.
+- CI runs Chromium with synthetic Supabase identities and real local login at 360x800, 390x844, 768x1024, 1024x768, 1024x1366, 1366x1024 and 1440x900. Verify SVG visibility, positioning, overflow, tablet columns, tab navigation and logout. Browser emulation is not a physical iPad/Android device or native installation test.
+- No changes to login credentials, account provisioning, roles, schema or real data. Service worker caches only public offline notice.

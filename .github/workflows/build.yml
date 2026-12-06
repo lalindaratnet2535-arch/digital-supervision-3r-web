@@ -1,14 +1,14 @@
 name: Web build and Auth integration
 on:
   push:
-    branches: [main, 'feat/web-foundation', 'feat/mobile-pwa-core']
+    branches: [main, 'feat/web-foundation', 'feat/mobile-pwa-core', 'fix/pwa-bottom-navigation']
   pull_request:
     branches: [main]
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,8 +26,8 @@ jobs:
           name: web-build
           path: dist/
   auth:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +39,7 @@ jobs:
       - run: npm ci
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: '3.5.0'
       - name: Initialize isolated local Supabase
         run: |
           supabase init
@@ -50,6 +50,24 @@ jobs:
           eval "$(supabase status -o env)"
           set +a
           node tests/auth-integration.mjs
+      - name: Install Chromium for mobile navigation tests
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Test real local login and navigation at mobile and desktop widths
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY"
+          npm run build
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/edumentor-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/digital-supervision-3r-web/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/mobile-navigation.mjs
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
