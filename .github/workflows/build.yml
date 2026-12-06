@@ -43,10 +43,6 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
-          supabase migration new admin_onboarding_reflection
-          migration=$(find supabase/migrations -name '*_admin_onboarding_reflection.sql' -print -quit)
-          test -n "$migration"
-          cp supabase/proposals/admin_onboarding_reflection.sql "$migration"
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |
@@ -56,6 +52,19 @@ jobs:
           node tests/auth-integration.mjs
           node tests/director-planning.mjs
           node tests/admin-reflection.mjs
+      - name: Verify account creation Edge Function
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          supabase functions serve --help
+          supabase functions serve create-school-user > /tmp/edumentor-edge.log 2>&1 &
+          for i in $(seq 1 40); do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "apikey: $PUBLISHABLE_KEY" -H 'Content-Type: application/json' -d '{}' "$API_URL/functions/v1/create-school-user" || true)
+            if [ "$status" = "401" ] || [ "$status" = "403" ]; then break; fi
+            sleep 1
+          done
+          node tests/admin-create-user.mjs
       - name: Install Chromium for mobile navigation tests
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
