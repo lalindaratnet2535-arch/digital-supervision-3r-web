@@ -35,11 +35,13 @@ try{
    const side=p.getByRole('navigation',{name:'เมนูหลัก',exact:true,includeHidden:true})
    assert.equal(await mobile.isVisible(),bottom);assert.equal(await side.isVisible(),!bottom)
    const bar=bottom?mobile:side
-   assert.equal(await bar.locator('svg:visible').count(),3)
+   assert.equal(await bar.locator('svg:visible').count(),4)
+   assert.deepEqual((await bar.getByRole('button').allTextContents()).map(s=>s.trim()),['หน้าหลัก','งานนิเทศ','ปฏิทิน','บัญชี'])
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow: '+label)
    if(touch&&width>=601){assert.equal(await p.locator('.metric-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3,'Tablet card columns')}
    if(bottom){const box=await mobile.boundingBox();assert(box&&Math.abs(box.y+box.height-height)<2,'Bottom menu not fixed to viewport')}
    await bar.getByRole('button',{name:'งานนิเทศ'}).click();await p.getByRole('heading',{name:'งานนิเทศ',exact:true}).waitFor()
+   await bar.getByRole('button',{name:'ปฏิทิน',exact:true}).click();await p.getByRole('heading',{name:'กำหนดการนิเทศรายเดือน'}).waitFor()
    await bar.getByRole('button',{name:'บัญชี'}).click();await p.getByRole('heading',{name:'บัญชีของฉัน'}).waitFor()
    await p.getByRole('button',{name:'ออกจากระบบ'}).click();await p.locator('#email').waitFor()
    console.log('PASS actual local login, SVG navigation, tabs and logout '+label+' '+width+'x'+height)
