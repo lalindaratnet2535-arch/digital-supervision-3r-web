@@ -55,7 +55,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run build
+      - name: Build with approved school account provisioning
+        env:
+          VITE_DIRECT_ACCOUNT_CREATION: 'true'
+        run: npm run build
       - run: npm run test:pwa
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
