@@ -11,13 +11,29 @@ const check=(v,e,label)=>{assert.equal(v,e,label);checks++;console.log('PASS '+l
 const deny=async (req,label)=>check(Boolean((await req).error),true,label)
 const school=ok(await root.from('schools').insert({name:'Synthetic existing school'}).select('id').single()).id
 const inactive=ok(await root.from('schools').insert({name:'Synthetic inactive school',active:false}).select('id').single()).id
-async function auth(){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id,c}}
+async function auth(){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const id=ok(await root.auth.admin.createUser({email,password,email_confirm:true})).user.id;const c=createClient(url,pub,opts);ok(await c.auth.signInWithPassword({email,password}));return {id,c,email}}
 async function user(role,school_id,active=true){const u=await auth();ok(await root.from('profiles').insert({id:u.id,display_name:'Synthetic '+role}));ok(await root.from('user_roles').insert({user_id:u.id,role,school_id,active}));return u}
 const admin=await user('admin',null),director=await user('director',school),teacher=await user('teacher',school),supervisor=await user('supervisor',school),disabled=await user('admin',null,false),unlinked=await auth(),bad=await auth(),outsider=await user('teacher',inactive)
 const anon=createClient(url,pub,opts)
 const args={p_user_id:unlinked.id,p_display_name:'Synthetic linked',p_school_id:school,p_role:'teacher'}
 const link=(c,a=args)=>c.rpc('link_school_account',a)
+const emailArgs={p_email:bad.email,p_display_name:'Synthetic email linked',p_school_id:school,p_role:'supervisor'}
+const emailLink=(c,a=emailArgs)=>c.rpc('link_school_account_by_email',a)
 try{
+ await deny(emailLink(teacher.c),'teacher email lookup denied')
+ await deny(emailLink(director.c),'director email lookup denied')
+ await deny(emailLink(disabled.c),'inactive admin email lookup denied')
+ await deny(emailLink(anon),'anonymous email lookup denied')
+ await deny(emailLink(admin.c,{...emailArgs,p_email:'nonexistent-'+randomUUID()+'@example.test'}),'unknown email denied')
+ await deny(emailLink(admin.c,{...emailArgs,p_role:'admin'}),'admin role escalation denied via email')
+ await deny(emailLink(admin.c,{...emailArgs,p_school_id:inactive}),'inactive school denied via email')
+ check(ok(await root.from('profiles').select('id').eq('id',bad.id)).length,0,'failed email binding no partial profile')
+ const pending=ok(await root.auth.admin.createUser({email:randomUUID()+'@example.test',password:randomBytes(32).toString('hex')+'Aa1!',email_confirm:false})).user
+ await deny(emailLink(admin.c,{...emailArgs,p_email:pending.email}),'unconfirmed email denied')
+ check(ok(await emailLink(admin.c,{...emailArgs,p_email:' '+bad.email.toUpperCase()+' '})),bad.id,'email linking resolves existing UUID')
+ check(ok(await bad.c.from('user_roles').select('role,school_id').eq('user_id',bad.id).single()).role,'supervisor','email linked account reads correct role')
+ await deny(emailLink(admin.c),'email already linked denied')
+ await deny(emailLink(admin.c,{...emailArgs,p_email:admin.email}),'existing administrator cannot be linked')
  await deny(teacher.c.from('schools').insert({name:'Denied'}),'teacher cannot create school')
  await deny(director.c.from('schools').insert({name:'Denied'}),'director cannot create school')
  await deny(disabled.c.from('schools').insert({name:'Denied'}),'inactive admin cannot create school')

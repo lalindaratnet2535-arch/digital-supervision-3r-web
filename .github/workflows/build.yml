@@ -44,6 +44,10 @@ jobs:
       - name: Initialize isolated local Supabase
         run: |
           supabase init
+          supabase migration new admin_link_by_email
+          migration=$(find supabase/migrations -name '*_admin_link_by_email.sql' -print -quit)
+          test -n "$migration"
+          cp supabase/proposals/admin_link_by_email.sql "$migration"
           supabase start
       - name: Test actual Auth and RLS via local APIs
         run: |
