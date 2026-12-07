@@ -98,6 +98,7 @@ jobs:
           node tests/admin-create-browser.mjs
           node tests/report-print-browser.mjs
           node tests/assessment-publication-browser.mjs
+          node tests/teacher-evidence-browser.mjs
           # Confirm the production-default bundle does not expose account creation.
           VITE_DIRECT_ACCOUNT_CREATION=false npm run build
           npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/edumentor-gated-preview.log 2>&1 &
