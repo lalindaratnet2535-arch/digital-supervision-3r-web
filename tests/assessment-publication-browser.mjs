@@ -99,6 +99,7 @@ try{
  supervisor.once('dialog',dialog=>dialog.accept())
  await completion.click()
  await supervisor.getByText('ยืนยันนิเทศเสร็จแล้ว',{exact:true}).waitFor()
+ await supervisor.getByText('นิเทศเสร็จแล้ว อ่านผลย้อนหลังได้',{exact:true}).waitFor()
  assert.equal(await supervisor.getByRole('button',{name:'ส่งข้อความ',exact:true}).count(),0)
  assert.equal(await supervisor.getByRole('button',{name:'เพิ่มเป้าหมายการพัฒนา',exact:true}).count(),0)
  assert.equal(await supervisor.getByLabel('เวลาของคลิป (วินาที)',{exact:true}).count(),0)

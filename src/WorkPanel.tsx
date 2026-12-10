@@ -59,6 +59,7 @@ function SupervisionPanel({role,uid,shortcut,person}:{role:Exclude<Role,'admin'>
    const r=await supabase.rpc('complete_supervision_assignment',{p_assignment_id:selected})
    if(r.error?.code==='23514'){setError('ยังยืนยันไม่ได้ ตรวจว่าครูส่งแผนการสอน คลิป และบันทึกสะท้อนคิดแล้ว และผู้นิเทศเผยแพร่ผลประเมินแล้ว');return}
    if(r.error||!r.data)throw Error('completion')
+   setRows(old=>old.map(row=>row.id===selected?{...row,status:'completed'}:row));setHandoff('')
    setNotice('ยืนยันนิเทศเสร็จแล้ว');setRefresh(x=>x+1)
   }catch{setError('ยืนยันไม่สำเร็จ กรุณาอัปเดตสถานะงานและตรวจสอบสิทธิ์')}finally{setBusy(false)}
  }
