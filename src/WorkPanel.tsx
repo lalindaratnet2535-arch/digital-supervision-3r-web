@@ -78,7 +78,7 @@ function SupervisionPanel({role,uid,shortcut,person}:{role:Exclude<Role,'admin'>
  {checklist?<ul className="grid gap-2 text-sm sm:grid-cols-2">{readyLabels.map(([key,label])=><li key={key}>{label}: <strong>{checklist[key]?(key==='assessment'?'ใช่':'ส่งแล้ว'):(key==='assessment'?'ยังไม่เผยแพร่':'ยังไม่ส่ง')}</strong></li>)}</ul>:<p className="text-sm" role="status">{readiness?.id===selected?'ตรวจสถานะหลักฐานไม่ได้ กรุณากดรีเฟรช':'กำลังตรวจสถานะหลักฐานและผลประเมิน…'}</p>}
  <p className="text-sm text-slate-600">ถ้าหลักฐานไม่พอ ให้ระบุสิ่งที่ต้องการเพิ่มในช่องสนทนา เมื่อเผยแพร่ผลแล้วให้ครูอ่านและมีโอกาสตอบกลับก่อนยืนยันนิเทศเสร็จ</p>
  </section>}
- <div id="work-evidence" className="scroll-mt-4"><EvidencePanel key={selected} assignmentId={selected} role={workRole} refresh={refresh} writable={canSubmit} initialKind={shortcut==='video'?'video':'plan'}/></div>
+ <div id="work-evidence" className="scroll-mt-4"><EvidencePanel key={selected} assignmentId={selected} role={workRole} refresh={refresh} writable={activeWork&&(canSubmit||assignedReviewer)} initialKind={shortcut==='video'?'video':'plan'}/></div>
  <div id="work-reflections" className="scroll-mt-4 space-y-2">
  <ReflectionPanel key={selected+"-reflection"} assignmentId={selected} role={workRole} refresh={refresh} writable={canSubmit}/></div>
  <div id="work-messages" className="scroll-mt-4"><ConversationPanel key={selected+"-conversation"} assignmentId={selected} role={workRole} writable={activeWork&&(canSubmit||assignedReviewer)}/></div>
