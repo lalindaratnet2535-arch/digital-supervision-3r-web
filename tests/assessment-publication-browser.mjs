@@ -22,6 +22,7 @@ const assignment=ok(await root.from('supervision_assignments').insert({cycle_id:
 ok(await root.from('lesson_plans').insert({assignment_id:assignment,title:'Synthetic PDF',status:'submitted',external_url:'https://drive.google.com/file/d/Synthetic123/view',external_share_confirmed:true}))
 ok(await root.from('teaching_videos').insert({assignment_id:assignment,title:'Synthetic lesson clip',duration_seconds:100,status:'submitted',external_url:'https://www.youtube.com/watch?v=Synthetic12',external_share_confirmed:true}))
 ok(await root.from('reflections').insert({assignment_id:assignment,body:'Synthetic teacher reflection',status:'submitted'}))
+ok(await root.from('reflections').insert({assignment_id:assignment,body:'Synthetic additional submitted reflection',status:'submitted'}))
 const rubric_version='SYNTHETIC-BROWSER-'+randomUUID(),feedback='Synthetic approved assessment feedback'
 const criterion=ok(await root.from('assessment_criteria').insert({rubric_version,code:'T01',label:'Synthetic criterion only',description:'5: Synthetic level five\n4: Synthetic level four\n3: Synthetic level three\n2: Synthetic level two\n1: Synthetic level one'}).select('id').single()).id
 ok(await root.from('approved_assessment_rubrics').insert({rubric_version,school_id:school}))
@@ -45,6 +46,13 @@ try{
  assert.equal(await teacher.getByText(feedback,{exact:true}).count(),0)
  const supervisor=await open(s,{width:1024,height:768})
  const director=await open(d,{width:390,height:844})
+ for (const title of ['ครูส่งแผนการสอนแล้ว','ครูส่งคลิปการสอนแล้ว','ครูส่งบันทึกสะท้อนคิดแล้ว']) {
+  await supervisor.getByText(title,{exact:true}).waitFor()
+  assert.equal(await supervisor.getByText(title,{exact:true}).count(),1,'at most one alert per handoff kind')
+  assert.equal(await director.getByText(title,{exact:true}).count(),0)
+  assert.equal(await teacher.getByText(title,{exact:true}).count(),0)
+ }
+ assert.equal(await teacher.getByText('ผู้นิเทศเผยแพร่ผลประเมินแล้ว',{exact:true}).count(),0)
  const closeButton=director.getByRole('button',{name:'ปิดรอบนิเทศ',exact:true})
  assert.equal(await closeButton.isEnabled(),false)
  await supervisor.getByText('คำอธิบายคะแนน 1–5',{exact:true}).click()
@@ -68,6 +76,9 @@ try{
  assert.equal(await supervisor.locator('#overall-feedback').count(),0)
  await teacher.getByRole('heading',{name:'การประเมินการจัดการเรียนรู้',exact:true}).locator('..').getByRole('button',{name:'รีเฟรช',exact:true}).click()
  await teacher.getByText(feedback,{exact:true}).waitFor()
+ await teacher.getByText('ผู้นิเทศเผยแพร่ผลประเมินแล้ว',{exact:true}).waitFor({timeout:20000})
+ assert.equal(await supervisor.getByText('ผู้นิเทศเผยแพร่ผลประเมินแล้ว',{exact:true}).count(),0)
+ assert.equal(await director.getByText('ผู้นิเทศเผยแพร่ผลประเมินแล้ว',{exact:true}).count(),0)
  await teacher.getByText('คะแนน: 4 / 5',{exact:true}).waitFor()
  await teacher.getByText('คะแนนรวม: 4 / 5',{exact:true}).waitFor()
  // Two-way reply and follow-up remain available until individual completion.
