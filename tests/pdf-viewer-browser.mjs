@@ -27,7 +27,7 @@ try{for(const [width,height,touch] of [[390,844,true],[1024,768,true],[1440,900,
   const title='Synthetic PDF '+width
   await page.locator('#plan-method').selectOption('link')
   await page.locator('#evidence-title').fill(title);await page.locator('#evidence-url').fill('https://drive.google.com/file/d/ExampleFileId123/view?usp=sharing')
-  await page.getByRole('button',{name:'บันทึกหลักฐานฉบับร่าง',exact:true}).click()
+  await page.locator('form').filter({has:page.locator('#evidence-title')}).getByRole('button',{name:'บันทึกลิงก์ฉบับร่าง',exact:true}).click()
   const card=page.locator('article').filter({has:page.getByText(title,{exact:true})}).last()
   await card.getByRole('button',{name:'อ่าน PDF ในระบบ',exact:true}).click()
   const frame=card.locator('iframe');await frame.waitFor();await frame.contentFrame().getByText('Synthetic PDF preview placeholder',{exact:true}).waitFor();assert.equal(await frame.getAttribute('src'),'https://drive.google.com/file/d/ExampleFileId123/preview')
