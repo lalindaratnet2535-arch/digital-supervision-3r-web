@@ -4,7 +4,7 @@ create function supervision_private.manage_school_account_access(
  p_user_id uuid, p_action text, p_school_id uuid, p_role text
 ) returns uuid language plpgsql security definer set search_path='' as $fn$
 declare
- current_role public.user_roles%rowtype;
+ target_role public.user_roles%rowtype;
 begin
  if not supervision_private.is_admin() or p_user_id is null or p_user_id=auth.uid() then
   raise exception using errcode='42501', message='Only an administrator may manage another school account';
@@ -18,12 +18,12 @@ begin
   lock table public.supervision_assignments in share row exclusive mode;
  end if;
 
- select * into current_role from public.user_roles where user_id=p_user_id for update;
- if not found or current_role.role not in ('teacher','supervisor','director') then
+ select * into target_role from public.user_roles where user_id=p_user_id for update;
+ if not found or target_role.role not in ('teacher','supervisor','director') then
   raise exception using errcode='42501', message='Only school accounts may be managed';
  end if;
  if p_action='disable' then
-  update public.user_roles set active=false where id=current_role.id;
+  update public.user_roles set active=false where id=target_role.id;
   return p_user_id;
  end if;
 
@@ -31,15 +31,15 @@ begin
     or not exists(select 1 from public.schools where id=p_school_id and active) then
   raise exception using errcode='22023', message='Choose an active school and a school role';
  end if;
- if (p_school_id<>current_role.school_id or p_role<>current_role.role)
+ if (p_school_id<>target_role.school_id or p_role<>target_role.role)
     and exists(select 1 from public.supervision_assignments where teacher_id=p_user_id or supervisor_id=p_user_id) then
   raise exception using errcode='23514', message='Existing supervision history prevents changing school or role';
  end if;
  update public.user_roles
  set school_id=p_school_id, role=p_role, active=true,
-     supervisor_position=case when p_role='supervisor' and p_role=current_role.role
-                               and p_school_id=current_role.school_id then current_role.supervisor_position else null end
- where id=current_role.id;
+     supervisor_position=case when p_role='supervisor' and p_role=target_role.role
+                               and p_school_id=target_role.school_id then target_role.supervisor_position else null end
+ where id=target_role.id;
  return p_user_id;
 end;
 $fn$;
