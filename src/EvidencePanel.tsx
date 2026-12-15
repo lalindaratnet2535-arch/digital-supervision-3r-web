@@ -19,8 +19,8 @@ function EvidenceItem({item,role,writable,onChange,refresh}:{item:Evidence;role:
   if(!privatePdf)return
   let live=true
   setPdfState('checking')
-  supabase.storage.from('lesson-plans').exists(item.object_path).then(({data,error})=>{
-   if(live)setPdfState(data?'attached':error?'unavailable':'missing')
+  supabase.storage.from('lesson-plans').exists(item.object_path).then(({data})=>{
+   if(live)setPdfState(data?'attached':'missing')
   }).catch(()=>{if(live)setPdfState('unavailable')})
   return()=>{live=false}
  },[privatePdf,item.object_path,item.status,refresh])

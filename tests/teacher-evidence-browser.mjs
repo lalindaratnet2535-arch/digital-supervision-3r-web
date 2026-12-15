@@ -35,6 +35,9 @@ try{
  await p.getByRole('button',{name:/แผนการจัดการเรียนรู้.*ดูรายละเอียด/}).click({timeout:30000})
  await p.getByRole('heading',{name:'ไฟล์แผนและลิงก์ที่แนบในงานนี้',exact:true}).waitFor()
  await p.getByRole('region',{name:'ข้อมูลผู้รับการนิเทศ',exact:true}).getByText('Synthetic evidence teacher',{exact:true}).waitFor()
+ const blankCard=p.locator('article.rounded-xl').filter({has:p.getByText('Synthetic missing-file draft',{exact:true})})
+ await blankCard.getByText('ยังไม่มีไฟล์ PDF ที่เปิดได้',{exact:true}).waitFor()
+ assert.equal(await blankCard.getByRole('button',{name:'ยืนยันส่ง PDF',exact:true}).isEnabled(),false)
  async function login(page,account){
   await page.goto('http://127.0.0.1:4173/digital-supervision-3r-web/')
   await page.locator('#email').fill(account.email);await page.locator('#password').fill(account.password)
