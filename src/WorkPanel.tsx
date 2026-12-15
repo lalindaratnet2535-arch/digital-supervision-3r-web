@@ -13,7 +13,7 @@ const readyLabels=[['plan','แผนการสอน'],['video','คลิป
 const shortcutTo=(id:string)=>document.getElementById('work-'+id)?.scrollIntoView({block:'start'})
 type Row={id:string;status:string;cycle_id:string;supervisor_id:string;teacher:{display_name:string}|null}
 type Cycle={id:string;title:string;starts_on:string;ends_on:string;status:string}
-export type WorkShortcut='assignments'|'evidence'|'video'|'reflections'|'messages'
+export type WorkShortcut='assignments'|'evidence'|'attach-plan'|'video'|'reflections'|'messages'
 const statuses:Record<string,string>={assigned:'ได้รับมอบหมาย',in_progress:'กำลังดำเนินการ',completed:'เสร็จสิ้น',cancelled:'ยกเลิก',draft:'ฉบับร่าง',submitted:'ส่งแล้ว'}
 type WorkPerson={name:string;school:string}
 export function WorkPanel({role,uid,shortcut='assignments',person}:{role:Role;uid:string;shortcut?:WorkShortcut;person:WorkPerson}){return role==='admin'?<AdminPanel/>:<SupervisionPanel role={role} uid={uid} shortcut={shortcut} person={person}/>}
@@ -24,15 +24,15 @@ function SupervisionPanel({role,uid,shortcut,person}:{role:Exclude<Role,'admin'>
  const activeRows=rows.filter(row=>['assigned','in_progress'].includes(row.status)&&cycles.some(c=>c.id===row.cycle_id&&c.status==='active'))
  const onlyOpenId=activeRows.length===1?activeRows[0].id:''
  useEffect(()=>{if(role==='teacher'&&shortcut!=='assignments'&&!loading&&onlyOpenId)setSelected(current=>current||onlyOpenId)},[role,shortcut,loading,onlyOpenId])
- useEffect(()=>{if(!selected||role!=='teacher'||shortcut==='assignments')return
-  const x=requestAnimationFrame(()=>document.getElementById('work-'+(shortcut==='video'?'evidence':shortcut))?.scrollIntoView({block:'start'}))
-  return()=>cancelAnimationFrame(x)
- },[selected,shortcut,role])
  const selectedRow=rows.find(row=>row.id===selected)
  const selectedCycle=cycles.find(c=>c.id===selectedRow?.cycle_id)
  const activeWork=selectedCycle?.status==='active'&&['assigned','in_progress'].includes(selectedRow?.status??'')
  const assignedReviewer=(role==='director'||role==='supervisor')&&selectedRow?.supervisor_id===uid
  const canSubmit=role==='teacher'&&activeWork
+ useEffect(()=>{if(!selected||role!=='teacher'||shortcut==='assignments')return
+  const x=requestAnimationFrame(()=>document.getElementById('work-'+(canSubmit&&(shortcut==='video'||shortcut==='attach-plan')?'attach':shortcut==='video'||shortcut==='attach-plan'?'evidence':shortcut))?.scrollIntoView({block:'start'}))
+  return()=>cancelAnimationFrame(x)
+ },[selected,shortcut,role,canSubmit])
  const [readiness,setReadiness]=useState<{id:string;value:Readiness|null}|null>(null)
  const [readinessRevision,setReadinessRevision]=useState(0)
  const [handoff,setHandoff]=useState('')
