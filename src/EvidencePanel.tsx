@@ -69,7 +69,29 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
   card?.focus({preventScroll:true})
   card?.scrollIntoView({block:'start'})
  },[items,loading])
- useEffect(()=>{let live=true;setLoading(true);setLoadError('');async function load(){try{const [p,v]=await Promise.all([supabase.from('lesson_plans').select('id,title,status,object_path,external_url,notes').eq('assignment_id',assignmentId),supabase.from('teaching_videos').select('id,title,status,object_path,external_url,duration_seconds').eq('assignment_id',assignmentId)]);if(p.error||v.error)throw Error('load');if(live)setItems([...(p.data||[]).map(x=>({...x,kind:'plan' as const})),...(v.data||[]).map(x=>({...x,kind:'video' as const}))])}catch{if(live){setLoadError('โหลดรายการหลักฐานไม่สำเร็จ กรุณาลองโหลดอีกครั้ง')}}finally{if(live)setLoading(false)}}void load();return()=>{live=false}},[assignmentId,refresh,revision])
+ useEffect(()=>{
+  let live=true,fetching=false
+  const reviewer=role==='director'||role==='supervisor'
+  async function load(foreground=false){
+   if(fetching)return
+   fetching=true
+   if(foreground&&live){setLoading(true);setLoadError('')}
+   try{
+    let plans=supabase.from('lesson_plans').select('id,title,status,object_path,external_url,notes').eq('assignment_id',assignmentId)
+    let videos=supabase.from('teaching_videos').select('id,title,status,object_path,external_url,duration_seconds').eq('assignment_id',assignmentId)
+    if(reviewer){plans=plans.eq('status','submitted');videos=videos.eq('status','submitted')}
+    const [p,v]=await Promise.all([plans,videos])
+    if(p.error||v.error)throw Error('load')
+    if(live){setItems([...(p.data||[]).map(x=>({...x,kind:'plan' as const})),...(v.data||[]).map(x=>({...x,kind:'video' as const}))]);setLoadError('')}
+   }catch{if(live&&foreground)setLoadError('โหลดรายการหลักฐานไม่สำเร็จ กรุณาลองโหลดอีกครั้ง')}
+   finally{fetching=false;if(live&&foreground)setLoading(false)}
+  }
+  void load(true)
+  const check=()=>{if(document.visibilityState==='visible')void load()}
+  const timer=reviewer?window.setInterval(check,10000):undefined
+  if(reviewer)document.addEventListener('visibilitychange',check)
+  return()=>{live=false;window.clearInterval(timer);if(reviewer)document.removeEventListener('visibilitychange',check)}
+ },[assignmentId,refresh,revision,role])
  const fileMode=kind==='plan'&&planMethod==='file'
  const plans=items.filter(item=>item.kind==='plan'),videos=items.filter(item=>item.kind==='video')
  function goToPdf(){
@@ -79,8 +101,8 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
  }
  function renderItem(item:Evidence){return <EvidenceItem key={item.kind+item.id} item={item} role={role} writable={writable} refresh={refresh+revision} onChange={submitted=>{if(submitted)setItems(old=>old.map(row=>row.id===item.id?{...row,status:'submitted'}:row));setRevision(x=>x+1)}} justSaved={savedPdfId===item.id}/>}
 
- async function savePdfDraft(){
-  if(!file||busy)return
+ async function savePdfDraft(sendToReviewer=false){
+  if(!writable||role!=='teacher'||!file||busy||(sendToReviewer&&!shareConfirmed))return
   setBusy(true);setError('');setNotice('');setUploadStep('กำลังตรวจไฟล์ PDF…')
   let draft=retryPdf
   try{
@@ -98,13 +120,25 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
    const upload=await bucket.upload(draft.object_path,pdfUploadBody(file),{contentType:'application/pdf',upsert:false})
    // If a previous attempt timed out after writing the same immutable object, recover the draft.
    if(upload.error&&(!retryPdf||!(await bucket.exists(draft.object_path)).data))throw Error('upload')
-   const saved=draft
+   let saved=draft
+   let sendFailed=false
+   if(sendToReviewer){
+    setUploadStep('กำลังส่ง PDF ให้ผู้นิเทศ…')
+    try{
+     const sent=await supabase.rpc('submit_lesson_plan_pdf',{p_plan_id:draft.id})
+     if(sent.error||sent.data!==draft.id)throw Error('submit')
+     saved={...draft,status:'submitted'}
+    }catch{sendFailed=true}
+   }
    setSavedPdfId(saved.id)
    pendingFocus.current=saved.id
    setItems(old=>[saved,...old.filter(item=>item.id!==saved.id)])
-   setTitle('');setPlanNotes('');setFile(null);setRetryPdf(null)
+   setTitle('');setPlanNotes('');setFile(null);setRetryPdf(null);setShareConfirmed(false)
    if(fileInput.current)fileInput.current.value=''
-   setNotice('บันทึกไฟล์เป็นฉบับร่างแล้ว')
+   if(sendFailed){
+    setNotice('บันทึกไฟล์แล้ว แต่ยังยืนยันการส่งไม่ได้ ให้โหลดหลักฐานอีกครั้งและกดยืนยันส่งจากรายการเดิม ไม่ต้องแนบใหม่')
+    setRevision(x=>x+1)
+   }else setNotice(sendToReviewer?'ส่งแผน PDF ให้ผู้นิเทศที่ได้รับมอบหมายแล้ว':'บันทึกไฟล์เป็นฉบับร่างแล้ว')
   }catch{
    if(draft){
     const existing=draft
@@ -170,7 +204,7 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
    </>}
    {fileMode?<div className="rounded-xl border border-slate-300 p-3 space-y-2">
     <label htmlFor="evidence-pdf" className="font-semibold">เลือกไฟล์ PDF (ไม่เกิน 10 MB)</label>
-    <input id="evidence-pdf" ref={fileInput} className="field" type="file" required accept="application/pdf,.pdf" onChange={e=>{setFile(e.target.files?.[0]??null);setRetryPdf(null);setError('')}}/>
+    <input id="evidence-pdf" ref={fileInput} className="field" type="file" required accept="application/pdf,.pdf" onChange={e=>{setFile(e.target.files?.[0]??null);setRetryPdf(null);setShareConfirmed(false);setError('')}}/>
     <p role="status" className="text-sm text-slate-600 break-words">{file?'เลือกไฟล์แล้ว: '+file.name+' · ยังไม่ได้บันทึก':'ยังไม่ได้เลือกไฟล์ PDF'}</p>
    </div>:<>
     <label htmlFor="evidence-url">ลิงก์ {rules[kind].label}</label>
@@ -182,10 +216,13 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
     <textarea className="field" id="plan-notes" rows={3} maxLength={10000} value={planNotes} onChange={e=>setPlanNotes(e.target.value)} disabled={Boolean(retryPdf)}/></>}
    {kind==='video'&&<><label htmlFor="video-seconds">ความยาวคลิป (วินาที)</label>
     <input id="video-seconds" className="field" type="number" min={1} max={86400} step={1} required value={duration} onChange={e=>setDuration(e.target.value)}/></>}
-   {!fileMode&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={shareConfirmed} onChange={e=>setShareConfirmed(e.target.checked)}/><span>ยืนยันว่าลิงก์ได้รับอนุญาตให้ใช้ ตั้งค่าแชร์เฉพาะผู้มีสิทธิ์ และไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น</span></label>}
-   <button className="primary" disabled={busy||(fileMode?!file:!shareConfirmed||!title.trim()||!link.trim())}>{fileMode?'บันทึกแผน PDF':busy?'กำลังส่ง…':'แนบและส่งลิงก์'}</button>
+   <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={shareConfirmed} onChange={e=>setShareConfirmed(e.target.checked)}/><span>{fileMode?'ยืนยันอนุญาตให้ผู้นิเทศที่ได้รับมอบหมายดู PDF นี้ และตรวจแล้วว่าไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น':'ยืนยันว่าลิงก์ได้รับอนุญาตให้ใช้ ตั้งค่าแชร์เฉพาะผู้มีสิทธิ์ และไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น'}</span></label>
+   {fileMode?<div className="flex flex-wrap gap-2">
+    <button type="button" className="primary" disabled={!file||busy||!shareConfirmed} onClick={()=>void savePdfDraft(true)}>บันทึกและส่ง PDF ให้ผู้นิเทศ</button>
+    <button type="submit" className="secondary" disabled={!file||busy}>บันทึกแผน PDF</button>
+   </div>:<button type="submit" className="primary" disabled={busy||!shareConfirmed||!title.trim()||!link.trim()}>{busy?'กำลังส่ง…':'แนบและส่งลิงก์'}</button>}
   </fieldset>
   {uploadStep&&<p className="notice" role="status">{uploadStep}</p>}
-  <p className="text-sm text-slate-600">{fileMode?'เมื่อบันทึกแล้ว กด «เปิดดูแผน PDF» ที่รายการแผนได้ทันที ฉบับร่างเห็นเฉพาะคุณจนกว่าจะกดยืนยันส่ง':'รายการที่ส่งแล้วจะแสดงให้คุณและผู้นิเทศที่ได้รับมอบหมายเห็น'}</p>
+  <p className="text-sm text-slate-600">{fileMode?'ถ้าต้องการให้ผู้นิเทศเห็นทันที ให้ติ๊กยืนยันและกด «บันทึกและส่ง PDF ให้ผู้นิเทศ» ส่วน «บันทึกแผน PDF» จะเก็บเป็นฉบับร่างที่เห็นเฉพาะคุณ':'รายการที่ส่งแล้วจะแสดงให้คุณและผู้นิเทศที่ได้รับมอบหมายเห็น'}</p>
  </form>}</section>
 }
