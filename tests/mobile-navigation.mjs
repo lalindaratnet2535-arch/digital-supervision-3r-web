@@ -12,6 +12,16 @@ const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true}
 ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic mobile teacher'}))
 ok(await admin.from('user_roles').insert({user_id:u.id,role:'teacher',school_id:school.id}))
 const browser=await chromium.launch({headless:true})
+const emblemName='ตรามหาวิทยาลัยเทคโนโลยีราชมงคลรัตนโกสินทร์'
+async function assertBrand(brand,label){
+ const img=brand.getByRole('img',{name:emblemName})
+ await img.waitFor({state:'visible'})
+ await img.evaluate(el=>el.decode())
+ const title=brand.getByText('ระบบนิเทศการสอนดิจิทัลเชิงตอบโต้',{exact:true})
+ const [logoBox,titleBox]=await Promise.all([img.boundingBox(),title.boundingBox()])
+ assert(logoBox&&titleBox&&logoBox.x+logoBox.width<titleBox.x,'Emblem overlaps the title: '+label)
+ assert(Math.abs(logoBox.width/logoBox.height-744/1024)<0.02,'Emblem is stretched: '+label)
+}
 try{
  for(const {width,height,touch,label} of [
   {width:360,height:800,touch:true,label:'phone-small'},
@@ -28,12 +38,14 @@ try{
    const p=await ctx.newPage();await p.goto('http://127.0.0.1:4173/digital-supervision-3r-web/',{waitUntil:'domcontentloaded'})
    await p.locator('#email').waitFor();const guest=p.getByRole('navigation',{name:'เมนูมือถือก่อนเข้าสู่ระบบ',includeHidden:true})
    assert.equal(await guest.isVisible(),bottom)
+   await assertBrand(p.locator('#guest-about'),label)
    if(bottom){assert.equal(await guest.locator('svg:visible').count(),3);await guest.getByRole('button',{name:'เกี่ยวกับระบบ'}).click();await guest.getByRole('button',{name:'เข้าสู่ระบบ'}).click()}
    await p.locator('#email').fill(email);await p.locator('#password').fill(password);await p.locator('.login-form button[type=submit], .login-form button:not([type])').first().click()
    await p.getByRole('heading',{name:'แดชบอร์ดครูผู้รับการนิเทศ'}).waitFor({timeout:30000})
    const mobile=p.getByRole('navigation',{name:'เมนูมือถือ',exact:true,includeHidden:true})
    const side=p.getByRole('navigation',{name:'เมนูหลัก',exact:true,includeHidden:true})
    assert.equal(await mobile.isVisible(),bottom);assert.equal(await side.isVisible(),!bottom)
+   if(!bottom)await assertBrand(p.locator('.dashboard aside'),label)
    const bar=bottom?mobile:side
    assert.equal(await bar.locator('svg:visible').count(),4)
    assert.deepEqual((await bar.getByRole('button').allTextContents()).map(s=>s.trim()),['หน้าหลัก','งานนิเทศ','ปฏิทิน','บัญชี'])
