@@ -105,6 +105,21 @@ try{
  await p.locator('#plan-notes').fill('Synthetic learning goals')
  await p.locator('#evidence-pdf').setInputFiles({name:'preview.pdf',mimeType:'application/octet-stream',buffer:previewBytes})
  await p.getByText('เลือกไฟล์แล้ว: preview.pdf · ยังไม่ได้บันทึก',{exact:true}).waitFor()
+ // Native file pickers refocus the browser. The account is rechecked without
+ // resetting the assignment, file selection, or notes while a response is pending.
+ const roleUrl=/\/rest\/v1\/user_roles\?.*user_id=eq\./
+ let releaseRoleCheck
+ const roleGate=new Promise(resolve=>{releaseRoleCheck=resolve})
+ const delayRole=async route=>{await roleGate;await route.continue()}
+ await p.route(roleUrl,delayRole)
+ const roleRequest=p.waitForRequest(roleUrl)
+ await p.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await roleRequest
+ try{
+  assert.equal(await p.locator('#evidence-pdf').count(),1,'file input survives refocus during revalidation')
+  assert.equal(await p.locator('#evidence-pdf').evaluate(el=>el.files?.[0]?.name),'preview.pdf')
+  assert.equal(await p.locator('#plan-notes').inputValue(),'Synthetic learning goals')
+ }finally{releaseRoleCheck();await p.unroute(roleUrl,delayRole)}
  const attach=p.locator('#work-attach')
  const saveDraft=attach.getByRole('button',{name:'บันทึกแผน PDF',exact:true})
  assert.equal(await saveDraft.isEnabled(),true,'saving privately is not sharing')
@@ -224,5 +239,10 @@ try{
  assert.equal(ok(await d.c.from('messages').select('id').eq('assignment_id',assignment_id)).length,0,'unassigned director cannot read feedback')
  assert((await d.c.from('messages').insert({assignment_id,body:'Synthetic denied'})).error,'unassigned director cannot post feedback')
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile layout fits')
+ // Losing access on refocus still removes the open private dashboard.
+ ok(await root.from('user_roles').update({active:false}).eq('user_id',t.id))
+ await p.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await p.getByRole('heading',{name:'ไม่สามารถเข้าใช้งาน',exact:true}).waitFor()
+ assert.equal(await teacherChat.count(),0,'revoked teacher loses open work after revalidation')
  console.log('PASS teacher dashboard shortcut, private PDF submission and download permissions, and YouTube submission on phone-size viewport')
 }finally{await browser.close();for(const u of [t,s,x,d])await u.c.auth.signOut()}
