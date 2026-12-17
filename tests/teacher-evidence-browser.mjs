@@ -253,6 +253,19 @@ try{
  assert.equal(ok(await d.c.from('messages').select('id').eq('assignment_id',assignment_id)).length,0,'unassigned director cannot read feedback')
  assert((await d.c.from('messages').insert({assignment_id,body:'Synthetic denied'})).error,'unassigned director cannot post feedback')
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile layout fits')
+ // The director's own assignment uses the same evidence screen as an assigned supervisor.
+ // The director was denied above until explicitly assigned in this isolated fixture.
+ ok(await root.from('supervision_assignments').update({supervisor_id:d.id}).eq('id',assignment_id).select('id').single())
+ const assignedDirector=await browser.newPage()
+ await login(assignedDirector,d)
+ await assignedDirector.getByRole('navigation',{name:'เมนูหลัก',exact:true}).getByRole('button',{name:'งานนิเทศ',exact:true}).click()
+ await assignedDirector.getByRole('button',{name:/Synthetic submit PDF cycle/}).click()
+ await assignedDirector.getByRole('button',{name:'เปิดหลักฐานของครู',exact:true}).click()
+ const directorPdf=assignedDirector.locator('article').filter({has:assignedDirector.getByText('Synthetic directly submitted PDF',{exact:true})})
+ await directorPdf.getByRole('button',{name:'เปิดดูแผน PDF',exact:true}).waitFor()
+ assert((await d.c.storage.from('lesson-plans').download(directRow.object_path)).data,'assigned director can open the sent PDF')
+ assert.equal(ok(await d.c.from('lesson_plans').select('id').eq('id',blank)).length,0,'assigned director still cannot see a draft')
+ await assignedDirector.close()
  // Losing access on refocus still removes the open private dashboard.
  ok(await root.from('user_roles').update({active:false}).eq('user_id',t.id))
  await p.evaluate(()=>window.dispatchEvent(new Event('focus')))
