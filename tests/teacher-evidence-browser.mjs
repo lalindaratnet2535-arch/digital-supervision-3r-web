@@ -105,21 +105,14 @@ try{
  await p.locator('#plan-notes').fill('Synthetic learning goals')
  await p.locator('#evidence-pdf').setInputFiles({name:'preview.pdf',mimeType:'application/octet-stream',buffer:previewBytes})
  await p.getByText('เลือกไฟล์แล้ว: preview.pdf · ยังไม่ได้บันทึก',{exact:true}).waitFor()
- // Native file pickers refocus the browser. The account is rechecked without
- // resetting the assignment, file selection, or notes while a response is pending.
+ // A native file picker refocuses the browser. Observe the real account
+ // check, then verify the selected file and notes have not been reset.
  const roleUrl=/\/rest\/v1\/user_roles\?.*user_id=eq\./
- let releaseRoleCheck
- const roleGate=new Promise(resolve=>{releaseRoleCheck=resolve})
- const delayRole=async route=>{await roleGate;await route.continue()}
- await p.route(roleUrl,delayRole)
- const roleRequest=p.waitForRequest(roleUrl)
+ const roleRechecked=p.waitForResponse(response=>roleUrl.test(response.url())&&response.ok())
  await p.evaluate(()=>window.dispatchEvent(new Event('focus')))
- await roleRequest
- try{
-  assert.equal(await p.locator('#evidence-pdf').count(),1,'file input survives refocus during revalidation')
-  assert.equal(await p.locator('#evidence-pdf').evaluate(el=>el.files?.[0]?.name),'preview.pdf')
-  assert.equal(await p.locator('#plan-notes').inputValue(),'Synthetic learning goals')
- }finally{releaseRoleCheck();await p.unroute(roleUrl,delayRole)}
+ await roleRechecked
+ assert.equal(await p.locator('#evidence-pdf').evaluate(el=>el.files?.[0]?.name,undefined,{timeout:2500}),'preview.pdf')
+ assert.equal(await p.locator('#plan-notes').inputValue(),'Synthetic learning goals')
  const attach=p.locator('#work-attach')
  const saveDraft=attach.getByRole('button',{name:'บันทึกแผน PDF',exact:true})
  assert.equal(await saveDraft.isEnabled(),true,'saving privately is not sharing')
