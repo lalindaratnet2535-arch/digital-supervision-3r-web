@@ -8,7 +8,7 @@ import {normalizeEvidenceUrl,type EvidenceKind as Kind} from './evidenceLinks'
 import {pdfUploadBody,validPdf} from './privatePdf'
 type Evidence={id:string;title:string;status:string;object_path:string;external_url:string|null;kind:Kind;duration_seconds?:number;notes?:string}
 const rules={plan:{table:'lesson_plans',bucket:'lesson-plans',ext:'.pdf',label:'PDF จาก Google Drive'},video:{table:'teaching_videos',bucket:'teaching-videos',ext:'.mp4',label:'YouTube'}} as const
-export function EvidenceItem({item,role,writable,onChange,refresh,summary=false,justSaved=false}:{item:Evidence;role:Role;writable:boolean;onChange:()=>void;refresh:number;summary?:boolean;justSaved?:boolean}){
+export function EvidenceItem({item,role,writable,onChange,refresh,summary=false,justSaved=false}:{item:Evidence;role:Role;writable:boolean;onChange:(submitted?:boolean)=>void;refresh:number;summary?:boolean;justSaved?:boolean}){
  const r=rules[item.kind],canWrite=writable&&role==='teacher'&&item.status==='draft'
  const privatePdf=item.kind==='plan'&&!item.external_url
  const [link,setLink]=useState(item.external_url||''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[confirmed,setConfirmed]=useState(false)
@@ -27,7 +27,7 @@ export function EvidenceItem({item,role,writable,onChange,refresh,summary=false,
   return()=>{live=false}
  },[privatePdf,item.object_path,item.status,refresh,justSaved])
  async function save(e:FormEvent){e.preventDefault();if(!canWrite||busy)return;setError(false);setMessage('');const url=normalizeEvidenceUrl(link,item.kind);if(!url){setError(true);setMessage('กรุณาใช้ลิงก์ HTTPS จาก '+r.label+' ที่ถูกต้อง');return}setBusy(true);try{const result=await supabase.from(r.table).update({external_url:url}).eq('id',item.id).eq('status','draft').select('id').single();if(result.error||!result.data)throw Error('save');setMessage('บันทึกลิงก์ฉบับร่างแล้ว');onChange()}catch{setError(true);setMessage('บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และสถานะรอบนิเทศ')}finally{setBusy(false)}}
- async function submit(){if(!canWrite||busy||!safe||!confirmed||normalizeEvidenceUrl(link,item.kind)!==safe)return;setBusy(true);setError(false);setMessage('');try{const result=await supabase.from(r.table).update({status:'submitted',external_share_confirmed:true}).eq('id',item.id).eq('status','draft').eq('external_url',safe).select('id').single();if(result.error||!result.data)throw Error('submit');setMessage('ส่งหลักฐานให้ผู้นิเทศแล้ว');setConfirmed(false);onChange()}catch{setError(true);setMessage('ส่งไม่สำเร็จ กรุณาตรวจสอบสิทธิ์และสถานะรอบนิเทศ')}finally{setBusy(false)}}
+ async function submit(){if(!canWrite||busy||!safe||!confirmed||normalizeEvidenceUrl(link,item.kind)!==safe)return;setBusy(true);setError(false);setMessage('');try{const result=await supabase.from(r.table).update({status:'submitted',external_share_confirmed:true}).eq('id',item.id).eq('status','draft').eq('external_url',safe).select('id').single();if(result.error||!result.data)throw Error('submit');setMessage('ส่งหลักฐานให้ผู้นิเทศแล้ว');setConfirmed(false);onChange(true)}catch{setError(true);setMessage('ส่งไม่สำเร็จ กรุณาตรวจสอบสิทธิ์และสถานะรอบนิเทศ')}finally{setBusy(false)}}
  async function attach(e:FormEvent){
   e.preventDefault();if(!canWrite||!privatePdf||!file||busy)return
   setBusy(true);setError(false);setMessage('')
@@ -38,7 +38,7 @@ export function EvidenceItem({item,role,writable,onChange,refresh,summary=false,
  async function sendPdf(){
   if(!canWrite||!privatePdf||!confirmed||busy||pdfState==='missing'||pdfState==='checking')return
   setBusy(true);setError(false);setMessage('')
-  try{const r=await supabase.rpc('submit_lesson_plan_pdf',{p_plan_id:item.id});if(r.error||r.data!==item.id)throw Error('submit');setMessage('ส่งหลักฐานให้ผู้นิเทศแล้ว');setConfirmed(false);onChange()}
+  try{const r=await supabase.rpc('submit_lesson_plan_pdf',{p_plan_id:item.id});if(r.error||r.data!==item.id)throw Error('submit');setMessage('ส่งหลักฐานให้ผู้นิเทศแล้ว');setConfirmed(false);onChange(true)}
   catch{setError(true);setMessage('ส่ง PDF ไม่สำเร็จ ตรวจว่าแนบไฟล์แล้วและรอบยังเปิดอยู่')}
   finally{setBusy(false)}
  }
@@ -77,7 +77,7 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
   document.getElementById('work-attach')?.scrollIntoView({block:'start'})
   requestAnimationFrame(()=>document.getElementById('evidence-pdf')?.focus({preventScroll:true}))
  }
- function renderItem(item:Evidence){return <EvidenceItem key={item.kind+item.id} item={item} role={role} writable={writable} refresh={refresh+revision} onChange={()=>setRevision(x=>x+1)} justSaved={savedPdfId===item.id}/>}
+ function renderItem(item:Evidence){return <EvidenceItem key={item.kind+item.id} item={item} role={role} writable={writable} refresh={refresh+revision} onChange={submitted=>{if(submitted)setItems(old=>old.map(row=>row.id===item.id?{...row,status:'submitted'}:row));setRevision(x=>x+1)}} justSaved={savedPdfId===item.id}/>}
 
  async function savePdfDraft(){
   if(!file||busy)return
@@ -141,7 +141,7 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
    else setError('บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และสถานะรอบนิเทศ')
   }finally{setBusy(false)}
  }
- return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">ไฟล์แผนและลิงก์ที่แนบในงานนี้</h3><button type="button" className="secondary" disabled={busy||loading} onClick={()=>setRevision(x=>x+1)}>โหลดหลักฐานอีกครั้ง</button></div><p className="text-sm text-slate-600">แนบแผน PDF โดยตรงได้ไม่เกิน 10 MB หรือใช้ลิงก์ Google Drive แบบจำกัดสิทธิ์ ส่วนคลิปให้วางลิงก์ YouTube แบบส่วนตัวที่แชร์กับผู้มีสิทธิ์ ระบบไม่เปลี่ยนสิทธิ์แชร์บน Google Drive หรือ YouTube</p>{notice&&<p role="status" className="notice">{notice}</p>}{loading&&<p role="status">กำลังโหลดหลักฐาน…</p>}{loadError&&<p role="alert" className="error">{loadError}</p>}{!loading&&!loadError&&<>
+ return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">ไฟล์แผนและลิงก์ที่แนบในงานนี้</h3><button type="button" className="secondary" disabled={busy||loading} onClick={()=>setRevision(x=>x+1)}>โหลดหลักฐานอีกครั้ง</button></div><p className="text-sm text-slate-600">แนบแผน PDF โดยตรงได้ไม่เกิน 10 MB หรือใช้ลิงก์ Google Drive แบบจำกัดสิทธิ์ ส่วนคลิปให้วางลิงก์ YouTube แบบส่วนตัวที่แชร์กับผู้มีสิทธิ์ ระบบไม่เปลี่ยนสิทธิ์แชร์บน Google Drive หรือ YouTube</p>{notice&&<p role="status" className="notice">{notice}</p>}{loading&&<p role="status">กำลังโหลดหลักฐาน…</p>}{loadError&&<p role="alert" className="error">{loadError}</p>}{((!loading&&!loadError)||items.length>0)&&<>
   <section className="grid gap-3" aria-label="แผนการจัดการเรียนรู้ PDF">
    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">แผนการจัดการเรียนรู้ PDF</h4>
     {writable&&role==='teacher'&&<button type="button" className="secondary" onClick={goToPdf} disabled={busy}>ไปที่ช่องแนบแผน PDF</button>}
