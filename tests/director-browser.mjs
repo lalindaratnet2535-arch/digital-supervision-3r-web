@@ -85,6 +85,17 @@ try{
      const notification=tp.locator('article').filter({has:tp.getByText('เปิดรอบการนิเทศที่คุณได้รับมอบหมายแล้ว',{exact:true})}).filter({has:tp.getByRole('button',{name:'ทำเครื่องหมายว่าอ่านแล้ว',exact:true})}).last()
      await notification.getByRole('button',{name:'ทำเครื่องหมายว่าอ่านแล้ว',exact:true}).click()
      await tp.getByText('แจ้งเตือนของฉัน (0 ยังไม่อ่านใน 50 รายการล่าสุด)',{exact:true}).waitFor()
+     // A director can write as the assigned reviewer, without opening an assessment.
+     await p.getByRole('navigation',{name:'เมนูมือถือ',exact:true}).getByRole('button',{name:'หน้าหลัก'}).click()
+     await p.getByRole('button',{name:'เลือกงานเพื่อเขียนข้อเสนอแนะ',exact:true}).click()
+     const work=p.locator('.work-card').filter({has:p.getByText('ครูผู้รับการนิเทศ: Synthetic UI teacher',{exact:true})})
+     await work.click()
+     const grouped=p.locator('#work-messages')
+     await grouped.getByLabel('ข้อเสนอแนะเพื่อพัฒนา',{exact:true}).fill('Synthetic director assignment feedback')
+     await grouped.getByRole('button',{name:'ส่งข้อเสนอแนะถึงครู',exact:true}).click()
+     await grouped.getByText('ส่งข้อเสนอแนะให้ผู้รับการนิเทศแล้ว',{exact:true}).waitFor()
+     await tp.getByRole('navigation',{name:'เมนูมือถือ',exact:true}).getByRole('button',{name:'หน้าหลัก'}).click()
+     await tp.getByRole('region',{name:'ข้อเสนอแนะจากผู้นิเทศ',exact:true}).getByText(/Synthetic director assignment feedback/).waitFor()
      console.log('PASS assigned director and teacher see activation alert; teacher marks it read on mobile')
     }finally{await teacher.close()}
    }
