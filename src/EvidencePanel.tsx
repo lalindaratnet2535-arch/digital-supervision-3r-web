@@ -8,7 +8,7 @@ import {normalizeEvidenceUrl,type EvidenceKind as Kind} from './evidenceLinks'
 import {pdfUploadBody,validPdf} from './privatePdf'
 type Evidence={id:string;title:string;status:string;object_path:string;external_url:string|null;kind:Kind;duration_seconds?:number;notes?:string}
 const rules={plan:{table:'lesson_plans',bucket:'lesson-plans',ext:'.pdf',label:'PDF จาก Google Drive'},video:{table:'teaching_videos',bucket:'teaching-videos',ext:'.mp4',label:'YouTube'}} as const
-export function EvidenceItem({item,role,writable,onChange,refresh,summary=false}:{item:Evidence;role:Role;writable:boolean;onChange:()=>void;refresh:number;summary?:boolean}){
+export function EvidenceItem({item,role,writable,onChange,refresh,summary=false,justSaved=false}:{item:Evidence;role:Role;writable:boolean;onChange:()=>void;refresh:number;summary?:boolean;justSaved?:boolean}){
  const r=rules[item.kind],canWrite=writable&&role==='teacher'&&item.status==='draft'
  const privatePdf=item.kind==='plan'&&!item.external_url
  const [link,setLink]=useState(item.external_url||''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false),[confirmed,setConfirmed]=useState(false)
@@ -18,13 +18,14 @@ export function EvidenceItem({item,role,writable,onChange,refresh,summary=false}
  useEffect(()=>{setLink(item.external_url||'');setConfirmed(false)},[item.external_url])
  useEffect(()=>{
   if(!privatePdf)return
+  if(justSaved){setPdfState('attached');return}
   let live=true
   setPdfState('checking')
   supabase.storage.from('lesson-plans').exists(item.object_path).then(({data})=>{
    if(live)setPdfState(data?'attached':'missing')
   }).catch(()=>{if(live)setPdfState('unavailable')})
   return()=>{live=false}
- },[privatePdf,item.object_path,item.status,refresh])
+ },[privatePdf,item.object_path,item.status,refresh,justSaved])
  async function save(e:FormEvent){e.preventDefault();if(!canWrite||busy)return;setError(false);setMessage('');const url=normalizeEvidenceUrl(link,item.kind);if(!url){setError(true);setMessage('กรุณาใช้ลิงก์ HTTPS จาก '+r.label+' ที่ถูกต้อง');return}setBusy(true);try{const result=await supabase.from(r.table).update({external_url:url}).eq('id',item.id).eq('status','draft').select('id').single();if(result.error||!result.data)throw Error('save');setMessage('บันทึกลิงก์ฉบับร่างแล้ว');onChange()}catch{setError(true);setMessage('บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และสถานะรอบนิเทศ')}finally{setBusy(false)}}
  async function submit(){if(!canWrite||busy||!safe||!confirmed||normalizeEvidenceUrl(link,item.kind)!==safe)return;setBusy(true);setError(false);setMessage('');try{const result=await supabase.from(r.table).update({status:'submitted',external_share_confirmed:true}).eq('id',item.id).eq('status','draft').eq('external_url',safe).select('id').single();if(result.error||!result.data)throw Error('submit');setMessage('ส่งหลักฐานให้ผู้นิเทศแล้ว');setConfirmed(false);onChange()}catch{setError(true);setMessage('ส่งไม่สำเร็จ กรุณาตรวจสอบสิทธิ์และสถานะรอบนิเทศ')}finally{setBusy(false)}}
  async function attach(e:FormEvent){
@@ -47,6 +48,7 @@ export function EvidenceItem({item,role,writable,onChange,refresh,summary=false}
  {(pdfState==='attached'||pdfState==='unavailable'||item.status==='submitted')&&<><PrivatePdfPreview key={item.object_path} path={item.object_path} title={item.title}/><button type="button" className="secondary" onClick={()=>void legacyDownload()} disabled={busy}>ดาวน์โหลดแผน PDF</button></>}
  </div>:<button type="button" className="secondary w-full" onClick={()=>void legacyDownload()} disabled={busy}>ตรวจสอบไฟล์เดิม (ถ้ามี)</button>}
  {safe&&<p className="text-sm break-all text-slate-600">{safe}</p>}
+ {role==='teacher'&&item.status==='draft'&&privatePdf&&pdfState==='attached'&&<p className="notice" role="status">บันทึกแผน PDF แล้ว เปิดดูได้เลย (ยังไม่ได้ส่งให้ผู้นิเทศ)</p>}
  {role==='teacher'&&item.status==='draft'&&<p className="text-sm text-slate-600">ฉบับร่างนี้เห็นเฉพาะครู ผู้นิเทศจะเห็นเมื่อกดยืนยันส่งแล้ว</p>}
  {canWrite&&privatePdf&&<>{(pdfState==='missing'||pdfState==='unavailable')&&<form className="space-y-2" onSubmit={e=>void attach(e)}><label htmlFor={'pdf-'+item.id}>แนบไฟล์ PDF</label><input className="field" id={'pdf-'+item.id} type="file" accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]??null)} disabled={busy}/><button className="secondary" disabled={busy||!file}>อัปโหลด PDF</button></form>}<div className="space-y-2"><label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>ยืนยันว่าไฟล์นี้ได้รับอนุญาตและไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น</label><button type="button" className="primary" disabled={busy||!confirmed||pdfState==='checking'||pdfState==='missing'} onClick={()=>void sendPdf()}>ยืนยันส่ง PDF</button><p className="text-xs text-slate-500">เก็บในพื้นที่ส่วนตัวของระบบ หลังส่งแล้วแก้ไฟล์ในรายการนี้ไม่ได้</p></div></>}
  {canWrite&&!privatePdf&&<form className="space-y-3" onSubmit={e=>void save(e)}><label className="block text-sm font-medium" htmlFor={'link-'+item.id}>ลิงก์ {r.label}</label><input className="field" id={'link-'+item.id} type="url" inputMode="url" required maxLength={2000} value={link} onChange={e=>setLink(e.target.value)} disabled={busy}/><button className="primary w-full" disabled={busy||!link.trim()}>บันทึกลิงก์ฉบับร่าง</button></form>}{canWrite&&safe&&<div className="space-y-3 border-t border-slate-200 pt-3"><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/><span>ยืนยันว่าเป็น{item.kind==='plan'?'ไฟล์ PDF':'คลิปการสอน'}ที่ได้รับอนุญาตให้ใช้ ตั้งค่าการแชร์เฉพาะผู้มีสิทธิ์แล้ว และตรวจสอบข้อมูลส่วนบุคคลเรียบร้อย (รุ่นทดสอบใช้ข้อมูลจำลองเท่านั้น)</span></label><button type="button" className="primary w-full" disabled={busy||!confirmed||normalizeEvidenceUrl(link,item.kind)!==safe} onClick={()=>void submit()}>ยืนยันส่งหลักฐานให้ผู้นิเทศ</button><p className="text-xs text-slate-500">หลังส่งจะแก้ไขลิงก์ไม่ได้ ระบบไม่ได้ตรวจสอบสิทธิ์แชร์หรือเนื้อหาแทนเจ้าของไฟล์</p></div>}{message&&<p className={error?'error':'notice'} role={error?'alert':'status'}>{message}</p>}{!summary&&item.kind==='video'&&item.status==='submitted'&&safe&&typeof item.duration_seconds==='number'&&<VideoFeedback key={item.id} id={item.id} url={safe} duration={item.duration_seconds} role={role} writable={writable}/>}</article>
@@ -56,6 +58,9 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
  const [loadError,setLoadError]=useState('')
  const [uploadStep,setUploadStep]=useState('')
  const [shareConfirmed,setShareConfirmed]=useState(false)
+ const [savedPdfId,setSavedPdfId]=useState('')
+ const [retryPdf,setRetryPdf]=useState<Evidence|null>(null)
+ const fileInput=useRef<HTMLInputElement>(null)
  const pendingFocus=useRef('')
  useEffect(()=>{
   if(loading||!pendingFocus.current||!items.some(item=>item.id===pendingFocus.current))return
@@ -72,56 +77,115 @@ export function EvidencePanel({assignmentId,cycleTitle,role,refresh,writable,ini
   document.getElementById('work-attach')?.scrollIntoView({block:'start'})
   requestAnimationFrame(()=>document.getElementById('evidence-pdf')?.focus({preventScroll:true}))
  }
- function renderItem(item:Evidence){return <EvidenceItem key={item.kind+item.id} item={item} role={role} writable={writable} refresh={refresh+revision} onChange={()=>setRevision(x=>x+1)}/>}
+ function renderItem(item:Evidence){return <EvidenceItem key={item.kind+item.id} item={item} role={role} writable={writable} refresh={refresh+revision} onChange={()=>setRevision(x=>x+1)} justSaved={savedPdfId===item.id}/>}
 
+ async function savePdfDraft(){
+  if(!file||busy)return
+  setBusy(true);setError('');setNotice('');setUploadStep('กำลังตรวจไฟล์ PDF…')
+  let draft=retryPdf
+  try{
+   if(!await validPdf(file)){setError('เลือกไฟล์ PDF ที่เปิดอ่านได้และมีขนาดไม่เกิน 10 MB');return}
+   if(!draft){
+    setUploadStep('กำลังบันทึกรายการแผน…')
+    const r=await supabase.from('lesson_plans').insert({assignment_id:assignmentId,title:title.trim()||'แผนการจัดการเรียนรู้',notes:planNotes.trim(),external_url:null})
+     .select('id,title,status,notes,object_path,external_url').single()
+    if(r.error||!r.data)throw Error('create')
+    draft={...r.data,kind:'plan'}
+    setRetryPdf(draft)
+   }
+   setUploadStep('กำลังบันทึกไฟล์ PDF…')
+   const bucket=supabase.storage.from('lesson-plans')
+   const upload=await bucket.upload(draft.object_path,pdfUploadBody(file),{contentType:'application/pdf',upsert:false})
+   // If a previous attempt timed out after writing the same immutable object, recover the draft.
+   if(upload.error&&(!retryPdf||!(await bucket.exists(draft.object_path)).data))throw Error('upload')
+   const saved=draft
+   setSavedPdfId(saved.id)
+   pendingFocus.current=saved.id
+   setItems(old=>[saved,...old.filter(item=>item.id!==saved.id)])
+   setTitle('');setPlanNotes('');setFile(null);setRetryPdf(null)
+   if(fileInput.current)fileInput.current.value=''
+   setNotice('บันทึกไฟล์เป็นฉบับร่างแล้ว')
+  }catch{
+   if(draft){
+    const existing=draft
+    setItems(old=>old.some(item=>item.id===existing.id)?old:[existing,...old])
+    setError('สร้างฉบับร่างแล้ว แต่ยังบันทึกไฟล์ไม่ได้ กดบันทึกแผน PDF อีกครั้งเพื่อใช้รายการเดิม')
+   }else setError('ยังบันทึกแผนไม่ได้ ตรวจว่ารอบยังเปิดอยู่แล้วลองใหม่ ไฟล์ยังไม่ถูกส่ง')
+  }finally{setBusy(false);setUploadStep('')}
+ }
  async function create(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!writable||role!=='teacher'||busy||!shareConfirmed)return
+  e.preventDefault()
+  if(!writable||role!=='teacher'||busy)return
+  if(fileMode){await savePdfDraft();return}
+  if(!shareConfirmed)return
   setError('');setNotice('')
-  const url=fileMode?null:normalizeEvidenceUrl(link,kind),seconds=Number(duration)
-  const form=e.currentTarget
-  if((!fileMode&&(!url||!title.trim()))||(kind==='video'&&(!Number.isInteger(seconds)||seconds<1||seconds>86400))){setError('กรุณากรอกชื่อ ลิงก์ และความยาววิดีโอให้ถูกต้อง');return}
+  const url=normalizeEvidenceUrl(link,kind),seconds=Number(duration)
+  if(!url||!title.trim()||(kind==='video'&&(!Number.isInteger(seconds)||seconds<1||seconds>86400))){
+   setError('กรุณากรอกชื่อ ลิงก์ และความยาววิดีโอให้ถูกต้อง');return
+  }
   setBusy(true)
   let draftId=''
-  let storageReady=false
   try{
-   if(fileMode){
-    setUploadStep('กำลังตรวจไฟล์ PDF…')
-    if(!file||!await validPdf(file)){setError('ไฟล์ต้องเป็น PDF ที่เปิดอ่านได้และมีขนาดไม่เกิน 10 MB ยังไม่ได้ส่งไฟล์');return}
-    setUploadStep('กำลังบันทึกรายการแผน…')
-   }
-   const data={assignment_id:assignmentId,title:title.trim()||(fileMode?'แผนการจัดการเรียนรู้':''),external_url:url}
-   const r=kind==='plan'?await supabase.from('lesson_plans').insert({...data,notes:planNotes.trim()}).select('id,object_path').single():await supabase.from('teaching_videos').insert({...data,duration_seconds:seconds}).select('id,object_path').single()
+   const data={assignment_id:assignmentId,title:title.trim(),external_url:url}
+   const r=kind==='plan'?await supabase.from('lesson_plans').insert({...data,notes:planNotes.trim()}).select('id').single():await supabase.from('teaching_videos').insert({...data,duration_seconds:seconds}).select('id').single()
    if(r.error||!r.data)throw Error('create')
    draftId=r.data.id
    pendingFocus.current=draftId
-   setTitle('');setLink('');setDuration('');setPlanNotes('');setFile(null);setShareConfirmed(false);form.reset()
-   if(fileMode&&file){setUploadStep('กำลังอัปโหลด PDF…');const uploaded=await supabase.storage.from('lesson-plans').upload(r.data.object_path,pdfUploadBody(file),{contentType:'application/pdf',upsert:false})
-    if(uploaded.error){setRevision(x=>x+1);setError('สร้างฉบับร่างแล้ว แต่ยังอัปโหลด PDF ไม่สำเร็จ ให้แนบใหม่จากการ์ดฉบับร่าง ไม่ต้องสร้างรายการใหม่');return}
-    storageReady=true;setUploadStep('อัปโหลดแล้ว กำลังยืนยันส่งให้ผู้นิเทศ…')
-   }
-   const sent=fileMode
-    ? await supabase.rpc('submit_lesson_plan_pdf',{p_plan_id:draftId})
-    : await supabase.from(rules[kind].table).update({status:'submitted',external_share_confirmed:true}).eq('id',draftId).eq('status','draft').eq('external_url',url!).select('id').single()
-   if(sent.error||(fileMode?sent.data!==draftId:!sent.data))throw Error('send')
+   setTitle('');setLink('');setDuration('');setPlanNotes('');setShareConfirmed(false)
+   const sent=await supabase.from(rules[kind].table).update({status:'submitted',external_share_confirmed:true}).eq('id',draftId).eq('status','draft').eq('external_url',url).select('id').single()
+   if(sent.error||!sent.data)throw Error('send')
    setRevision(x=>x+1)
    setNotice('ส่งหลักฐานให้ผู้นิเทศแล้ว')
   }catch{
-   if(draftId){setRevision(x=>x+1);setError(fileMode&&storageReady?'ไฟล์อยู่ในระบบแล้ว แต่ยังยืนยันส่งไม่ได้ ให้ตรวจการ์ดแผนเดิมและกดยืนยันส่ง PDF ไม่ต้องแนบซ้ำ':'ยังยืนยันการส่งไม่ได้ ตรวจสถานะในการ์ดหลักฐานก่อนลองใหม่')}
-   else setError(fileMode?'ยังสร้างรายการแผนไม่ได้ ไฟล์ยังไม่ถูกส่ง ให้ตรวจว่ารอบเปิดและลองใหม่':'บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และสถานะรอบนิเทศ')
-  }finally{setBusy(false);setUploadStep('')}
+   if(draftId){setRevision(x=>x+1);setError('ยังยืนยันการส่งไม่ได้ ตรวจสถานะในการ์ดหลักฐานก่อนลองใหม่')}
+   else setError('บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และสถานะรอบนิเทศ')
+  }finally{setBusy(false)}
  }
- return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">ไฟล์แผนและลิงก์ที่แนบในงานนี้</h3><button type="button" className="secondary" disabled={busy||loading} onClick={()=>setRevision(x=>x+1)}>โหลดหลักฐานอีกครั้ง</button></div><p className="text-sm text-slate-600">แนบแผน PDF โดยตรงได้ไม่เกิน 10 MB หรือใช้ลิงก์ Google Drive แบบจำกัดสิทธิ์ ส่วนคลิปให้วางลิงก์ YouTube แบบส่วนตัวที่แชร์กับผู้มีสิทธิ์ ระบบไม่เปลี่ยนสิทธิ์แชร์บน Google Drive หรือ YouTube</p>{error&&<p role="alert" className="error">{error}</p>}{notice&&<p role="status" className="notice">{notice}</p>}{loading&&<p role="status">กำลังโหลดหลักฐาน…</p>}{loadError&&<p role="alert" className="error">{loadError}</p>}{!loading&&!loadError&&<>
+ return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">ไฟล์แผนและลิงก์ที่แนบในงานนี้</h3><button type="button" className="secondary" disabled={busy||loading} onClick={()=>setRevision(x=>x+1)}>โหลดหลักฐานอีกครั้ง</button></div><p className="text-sm text-slate-600">แนบแผน PDF โดยตรงได้ไม่เกิน 10 MB หรือใช้ลิงก์ Google Drive แบบจำกัดสิทธิ์ ส่วนคลิปให้วางลิงก์ YouTube แบบส่วนตัวที่แชร์กับผู้มีสิทธิ์ ระบบไม่เปลี่ยนสิทธิ์แชร์บน Google Drive หรือ YouTube</p>{notice&&<p role="status" className="notice">{notice}</p>}{loading&&<p role="status">กำลังโหลดหลักฐาน…</p>}{loadError&&<p role="alert" className="error">{loadError}</p>}{!loading&&!loadError&&<>
   <section className="grid gap-3" aria-label="แผนการจัดการเรียนรู้ PDF">
    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">แผนการจัดการเรียนรู้ PDF</h4>
     {writable&&role==='teacher'&&<button type="button" className="secondary" onClick={goToPdf} disabled={busy}>ไปที่ช่องแนบแผน PDF</button>}
    </div>
-   {plans.length?plans.map(renderItem):<p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{writable&&role==='teacher'?'ยังไม่มีแผน PDF ในงานนี้ เลือกไฟล์แล้วกด «แนบและส่ง PDF»':'ยังไม่มีแผน PDF ที่ครูส่งในงานนี้'}</p>}
+   {plans.length?plans.map(renderItem):<p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{writable&&role==='teacher'?'ยังไม่มีแผน PDF ในงานนี้ เลือกไฟล์แล้วกด «บันทึกแผน PDF»':'ยังไม่มีแผน PDF ที่ครูส่งในงานนี้'}</p>}
   </section>
   <section className="grid gap-3" aria-label="คลิปการสอน">
    <h4 className="font-semibold">คลิปการสอน</h4>
    {videos.length?videos.map(renderItem):<p className="text-sm text-slate-600">ยังไม่มีคลิปการสอนในงานนี้</p>}
   </section>
  </>}
- {writable&&role==='teacher'&&<form id="work-attach" className="metric scroll-mt-4" onSubmit={e=>void create(e)}><h4 className="font-semibold">{fileMode?'แนบและส่งแผน PDF':'แนบและส่งหลักฐาน'}</h4>{cycleTitle&&<p className="notice">ส่งหลักฐานเข้า: <strong>{cycleTitle}</strong></p>}{uploadStep&&<p className="notice" role="status">{uploadStep}</p>}<div className="flex flex-wrap gap-2"><button type="button" className="secondary" disabled={busy} onClick={()=>{setShareConfirmed(false);setKind('plan');setLink('');setDuration('');setFile(null)}}>แนบแผน PDF</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setShareConfirmed(false);setKind('video');setLink('');setFile(null)}}>ใส่ลิงก์ YouTube</button></div><label htmlFor="evidence-kind">ประเภทหลักฐาน</label><select id="evidence-kind" className="field" value={kind} onChange={e=>{setShareConfirmed(false);setKind(e.target.value as Kind);setLink('');setDuration('');setFile(null)}}><option value="plan">แผนการจัดการเรียนรู้ (PDF)</option><option value="video">คลิปการสอน (YouTube)</option></select><label htmlFor="evidence-title">{fileMode?'ชื่อแผน (ไม่บังคับ)':'ชื่อหลักฐาน'}</label><input id="evidence-title" className="field" required={!fileMode} placeholder={fileMode?'หากเว้นว่าง ระบบใช้ชื่อแผนการจัดการเรียนรู้':undefined} maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/>{kind==='plan'&&<><label htmlFor="plan-notes">รายละเอียดแผน เช่น ชั้นเรียน สาระ หรือจุดประสงค์</label><textarea className="field" id="plan-notes" rows={3} maxLength={10000} value={planNotes} onChange={e=>setPlanNotes(e.target.value)}/><label htmlFor="plan-method">วิธีแนบแผน</label><select className="field" id="plan-method" value={planMethod} onChange={e=>{setShareConfirmed(false);setPlanMethod(e.target.value as 'file'|'link');setFile(null);setLink('')}}><option value="file">แนบไฟล์ PDF โดยตรง</option><option value="link">ใช้ลิงก์ PDF จาก Google Drive</option></select></>}
- {fileMode?<><label htmlFor="evidence-pdf">ไฟล์ PDF (ไม่เกิน 10 MB)</label><input id="evidence-pdf" className="field" type="file" required accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/>{file&&<p role="status" className="text-sm text-slate-600 break-words">เลือกไฟล์แล้ว: {file.name} · ยังไม่ได้ส่ง</p>}</>:<><label htmlFor="evidence-url">ลิงก์ {rules[kind].label}</label><input id="evidence-url" className="field" type="url" inputMode="url" required maxLength={2000} value={link} onChange={e=>setLink(e.target.value)}/></>}{kind==='video'&&<><label htmlFor="video-seconds">ความยาวคลิป (วินาที)</label><input id="video-seconds" className="field" type="number" min={1} max={86400} step={1} required value={duration} onChange={e=>setDuration(e.target.value)}/></>}<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={shareConfirmed} disabled={busy} onChange={e=>setShareConfirmed(e.target.checked)}/><span>{fileMode?'ยืนยันว่าได้รับอนุญาตให้ส่งไฟล์ และไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น':'ยืนยันว่าลิงก์ได้รับอนุญาตให้ใช้ ตั้งค่าแชร์เฉพาะผู้มีสิทธิ์ และไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น'}</span></label><button className="primary" disabled={busy||!shareConfirmed||(fileMode?!file:!title.trim()||!link.trim())}>{busy?'กำลังส่ง…':fileMode?'แนบและส่ง PDF':'แนบและส่งลิงก์'}</button><p className="text-sm text-slate-600">เลือกไฟล์อย่างเดียวยังไม่ถือว่าส่งสำเร็จ ให้กดส่งและรอข้อความยืนยัน รายการที่ส่งแล้วจะแสดงให้คุณและผู้นิเทศที่ได้รับมอบหมายเห็น</p></form>}</section>
+ {writable&&role==='teacher'&&<form id="work-attach" className="metric scroll-mt-4" onSubmit={e=>void create(e)}>
+  <h4 className="font-semibold">{fileMode?'แนบและบันทึกแผน PDF':'แนบและส่งหลักฐาน'}</h4>
+  {cycleTitle&&<p className="notice">ส่งหลักฐานเข้า: <strong>{cycleTitle}</strong></p>}
+  {error&&<p role="alert" className="error">{error}</p>}
+  <fieldset disabled={busy} className="grid min-w-0 gap-3">
+   <label htmlFor="evidence-kind">ประเภทหลักฐาน</label>
+   <select id="evidence-kind" className="field" value={kind} onChange={e=>{setShareConfirmed(false);setKind(e.target.value as Kind);setLink('');setDuration('');setFile(null);setRetryPdf(null);setError('')}}>
+    <option value="plan">แผนการจัดการเรียนรู้ (PDF)</option><option value="video">คลิปการสอน (YouTube)</option>
+   </select>
+   {kind==='plan'&&<>
+    <label htmlFor="plan-method">วิธีแนบแผน</label>
+    <select className="field" id="plan-method" value={planMethod} onChange={e=>{setShareConfirmed(false);setPlanMethod(e.target.value as 'file'|'link');setFile(null);setRetryPdf(null);setLink('');setError('')}}>
+     <option value="file">แนบไฟล์ PDF โดยตรง</option><option value="link">ใช้ลิงก์ PDF จาก Google Drive</option>
+    </select>
+   </>}
+   {fileMode?<div className="rounded-xl border border-slate-300 p-3 space-y-2">
+    <label htmlFor="evidence-pdf" className="font-semibold">เลือกไฟล์ PDF (ไม่เกิน 10 MB)</label>
+    <input id="evidence-pdf" ref={fileInput} className="field" type="file" required accept="application/pdf,.pdf" onChange={e=>{setFile(e.target.files?.[0]??null);setRetryPdf(null);setError('')}}/>
+    <p role="status" className="text-sm text-slate-600 break-words">{file?'เลือกไฟล์แล้ว: '+file.name+' · ยังไม่ได้บันทึก':'ยังไม่ได้เลือกไฟล์ PDF'}</p>
+   </div>:<>
+    <label htmlFor="evidence-url">ลิงก์ {rules[kind].label}</label>
+    <input id="evidence-url" className="field" type="url" inputMode="url" required maxLength={2000} value={link} onChange={e=>setLink(e.target.value)}/>
+   </>}
+   <label htmlFor="evidence-title">{fileMode?'ชื่อแผน (ไม่บังคับ)':'ชื่อหลักฐาน'}</label>
+   <input id="evidence-title" className="field" required={!fileMode} placeholder={fileMode?'หากเว้นว่าง ระบบใช้ชื่อแผนการจัดการเรียนรู้':undefined} maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} disabled={Boolean(retryPdf)}/>
+   {kind==='plan'&&<><label htmlFor="plan-notes">รายละเอียดแผน เช่น ชั้นเรียน สาระ หรือจุดประสงค์</label>
+    <textarea className="field" id="plan-notes" rows={3} maxLength={10000} value={planNotes} onChange={e=>setPlanNotes(e.target.value)} disabled={Boolean(retryPdf)}/></>}
+   {kind==='video'&&<><label htmlFor="video-seconds">ความยาวคลิป (วินาที)</label>
+    <input id="video-seconds" className="field" type="number" min={1} max={86400} step={1} required value={duration} onChange={e=>setDuration(e.target.value)}/></>}
+   {!fileMode&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={shareConfirmed} onChange={e=>setShareConfirmed(e.target.checked)}/><span>ยืนยันว่าลิงก์ได้รับอนุญาตให้ใช้ ตั้งค่าแชร์เฉพาะผู้มีสิทธิ์ และไม่เปิดเผยข้อมูลนักเรียนโดยไม่จำเป็น</span></label>}
+   <button className="primary" disabled={busy||(fileMode?!file:!shareConfirmed||!title.trim()||!link.trim())}>{fileMode?'บันทึกแผน PDF':busy?'กำลังส่ง…':'แนบและส่งลิงก์'}</button>
+  </fieldset>
+  {uploadStep&&<p className="notice" role="status">{uploadStep}</p>}
+  <p className="text-sm text-slate-600">{fileMode?'เมื่อบันทึกแล้ว กด «เปิดดูแผน PDF» ที่รายการแผนได้ทันที ฉบับร่างเห็นเฉพาะคุณจนกว่าจะกดยืนยันส่ง':'รายการที่ส่งแล้วจะแสดงให้คุณและผู้นิเทศที่ได้รับมอบหมายเห็น'}</p>
+ </form>}</section>
 }
