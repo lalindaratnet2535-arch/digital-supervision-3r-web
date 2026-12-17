@@ -25,6 +25,22 @@ const rpc=(client,p_plan_id)=>client.rpc('submit_lesson_plan_pdf',{p_plan_id})
 assert((await rpc(t.c,blank)).error,'cannot submit without PDF')
 assert((await rpc(s.c,blank)).error,'supervisor cannot submit for teacher')
 assert((await rpc(x.c,blank)).error,'outside teacher cannot submit')
+// A valid single-page PDF containing only synthetic text.
+const previewBytes=(()=>{
+ const content='BT /F1 24 Tf 24 96 Td (Synthetic lesson plan) Tj ET'
+ const objects=[
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 160] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  '<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+ ]
+ let body='%PDF-1.4\n'
+ const offsets=objects.map((object,i)=>{const offset=body.length;body+=(i+1)+' 0 obj\n'+object+'\nendobj\n';return offset})
+ const xref=body.length
+ body+='xref\n0 '+(offsets.length+1)+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')
+ return Buffer.from(body+'trailer\n<< /Size '+(offsets.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n')
+})()
 const browser=await chromium.launch({headless:true})
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
@@ -37,6 +53,9 @@ try{
  await p.getByRole('region',{name:'ข้อมูลผู้รับการนิเทศ',exact:true}).getByText('Synthetic evidence teacher',{exact:true}).waitFor()
  const blankCard=p.locator('article.rounded-xl').filter({has:p.getByText('Synthetic missing-file draft',{exact:true})})
  await blankCard.getByText('ยังไม่มีไฟล์ PDF ที่เปิดได้',{exact:true}).waitFor()
+ assert.equal(await blankCard.getByRole('button',{name:'เปิดดูแผน PDF',exact:true}).count(),0)
+ await p.getByRole('button',{name:'ไปที่ช่องแนบแผน PDF',exact:true}).click()
+ assert.equal(await p.locator('#evidence-title').evaluate(el=>el===document.activeElement),true)
  assert.equal(await blankCard.getByRole('button',{name:'ยืนยันส่ง PDF',exact:true}).isEnabled(),false)
  async function login(page,account){
   await page.goto('http://127.0.0.1:4173/digital-supervision-3r-web/')
@@ -64,7 +83,8 @@ try{
 
  await p.locator('#evidence-title').fill('Synthetic private PDF')
  await p.locator('#plan-notes').fill('Synthetic learning goals')
- await p.locator('#evidence-pdf').setInputFiles({name:'preview.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF\n')})
+ await p.locator('#evidence-pdf').setInputFiles({name:'preview.pdf',mimeType:'application/pdf',buffer:previewBytes})
+ await p.getByText('เลือกไฟล์แล้ว: preview.pdf · ยังไม่ได้ส่ง',{exact:true}).waitFor()
  const attach=p.locator('#work-attach')
  const pdfSend=attach.getByRole('button',{name:'แนบและส่ง PDF',exact:true})
  assert.equal(await pdfSend.isEnabled(),false,'explicit consent required')
@@ -78,6 +98,19 @@ try{
  await card.getByText('แนบไฟล์ PDF แล้ว',{exact:true}).waitFor()
  await card.getByRole('button',{name:'ดาวน์โหลดแผน PDF',exact:true}).waitFor()
  assert.equal(await card.evaluate(el=>el===el.ownerDocument.activeElement),true,'newly uploaded evidence receives focus')
+ async function openPreview(container,page){
+  await container.getByRole('button',{name:'เปิดดูแผน PDF',exact:true}).click()
+  const frame=container.locator('iframe[title="อ่านแผน PDF: Synthetic private PDF"]')
+  await frame.waitFor()
+  const src=await frame.getAttribute('src')
+  assert.match(src,/^blob:/)
+  assert.equal(await page.evaluate(async src=>await (await fetch(src)).text(),src),previewBytes.toString())
+  assert.equal(await container.getByRole('link',{name:'เปิด PDF ในแท็บใหม่',exact:true}).getAttribute('href'),src)
+  await container.getByRole('button',{name:'ปิดตัวอ่าน PDF',exact:true}).click()
+  assert.equal(await frame.count(),0)
+  assert.equal(await page.evaluate(async src=>fetch(src).then(()=>false,()=>true),src),true,'closing revokes private blob URL')
+ }
+ await openPreview(card,p)
  assert.equal(ok(await s.c.from('lesson_plans').select('id').eq('id',blank)).length,0,'reviewer cannot see a draft')
  assert.equal(ok(await s.c.from('lesson_plans').select('status').eq('id',row.id).single()).status,'submitted')
  assert(await (ok(await download(s.c))).text().then(s=>s.startsWith('%PDF-')),'assigned supervisor reads private PDF')
@@ -118,6 +151,8 @@ try{
  await review.getByRole('button',{name:'เปิดหลักฐานของครู',exact:true}).click()
  const pdfReview=review.locator('article.rounded-xl').filter({has:review.getByText('Synthetic private PDF',{exact:true})})
  await pdfReview.getByText('แนบไฟล์ PDF แล้ว',{exact:true}).waitFor()
+ await openPreview(pdfReview,review)
+ assert.equal(await review.getByText('Synthetic missing-file draft',{exact:true}).count(),0)
  const downloaded=review.waitForEvent('download')
  await pdfReview.getByRole('button',{name:'ดาวน์โหลดแผน PDF',exact:true}).click()
  assert.match((await downloaded).suggestedFilename(),/\.pdf$/)
