@@ -9,6 +9,11 @@ const ok=r=>{if(r.error)throw Error('Local UI fixture failed');return r.data}
 const school=ok(await admin.from('schools').insert({name:'Synthetic director UI school'}).select('id').single()).id
 async function fixture(role,suffix='',position='academic_head'){const email=randomUUID()+'@example.test',password=randomBytes(32).toString('hex')+'Aa!';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;ok(await admin.from('profiles').insert({id:u.id,display_name:'Synthetic UI '+role+suffix}));ok(await admin.from('user_roles').insert({user_id:u.id,role,school_id:school,supervisor_position:role==='supervisor'?position:null}));return {email,password,id:u.id}}
 const d=await fixture('director'),t=await fixture('teacher'),s=await fixture('supervisor'),t2=await fixture('teacher',' Beta'),subject=await fixture('supervisor',' Subject','subject_head'),unplaced=await fixture('supervisor',' Unplaced',null)
+const inactive=await fixture('teacher',' Inactive')
+ok(await admin.from('user_roles').update({active:false}).eq('user_id',inactive.id))
+const outsideSchool=ok(await admin.from('schools').insert({name:'Synthetic other director UI school'}).select('id').single()).id
+const outside=await fixture('teacher',' Outside')
+ok(await admin.from('user_roles').update({school_id:outsideSchool}).eq('user_id',outside.id))
 const browser=await chromium.launch({headless:true})
 try{
  for(const [width,height,touch] of [[390,844,true],[1024,768,true],[1440,900,false]]){
@@ -29,6 +34,14 @@ try{
    const cycle=ok(await admin.from('supervision_cycles').select('id,status').eq('school_id',school).eq('title',title).single())
    assert.equal(cycle.status,'planned')
    await p.locator('#assign-cycle').selectOption(cycle.id)
+   const roster=p.getByRole('list',{name:'รายชื่อครูในโรงเรียน'})
+   const inactiveRow=roster.getByRole('listitem').filter({hasText:'Synthetic UI teacher Inactive'})
+   await inactiveRow.getByText(/ปิดสิทธิ์เข้าใช้งาน/).waitFor()
+   assert.equal(await inactiveRow.getByRole('checkbox').count(),0)
+   assert.equal(await roster.getByText('Synthetic UI teacher Outside').count(),0)
+   await p.locator('#teacher-search').fill('Inactive')
+   await inactiveRow.waitFor()
+   assert.equal(await p.getByRole('button',{name:'เลือกครูทั้งหมดที่มอบหมายได้'}).isEnabled(),false)
    await p.locator('#teacher-search').fill('Beta')
    await p.getByRole('checkbox',{name:'Synthetic UI teacher Beta',exact:true}).check()
    await p.locator('#teacher-search').fill('')
@@ -44,7 +57,9 @@ try{
    if(!selfAssigned)await selector.selectOption(delegated)
    await p.getByRole('button',{name:'บันทึกการมอบหมาย',exact:true}).click()
    await p.getByText('มอบหมายงานแล้ว 2 คน',{exact:true}).waitFor()
-   await p.getByText('ไม่มีครูที่ยังไม่ได้รับมอบหมายในรอบนี้',{exact:true}).waitFor()
+   await p.getByText(/ไม่มีครูที่ยังไม่ได้รับมอบหมายในรอบนี้/).waitFor()
+   assert.equal(await roster.getByText('มอบหมายแล้วในรอบนี้',{exact:true}).count(),2)
+   assert.equal(await roster.getByRole('checkbox').count(),0)
    assert.equal(await p.getByRole('button',{name:'บันทึกการมอบหมาย',exact:true}).isEnabled(),false)
    const row=ok(await admin.from('supervision_assignments').select('teacher_id,supervisor_id').eq('cycle_id',cycle.id))
    assert.deepEqual(row.map(x=>x.teacher_id).sort(),[t.id,t2.id].sort());assert(row.every(x=>x.supervisor_id===(selfAssigned?d.id:delegated)))
@@ -52,6 +67,10 @@ try{
    await card.getByRole('button',{name:'เปิดรอบนิเทศ',exact:true}).click()
    await p.getByText('เปิดรอบนิเทศแล้ว',{exact:true}).waitFor()
    assert.equal(ok(await admin.from('supervision_cycles').select('status').eq('id',cycle.id).single()).status,'active')
+   await p.getByText(/รอบนี้เปิดแล้ว ดูรายชื่อได้/).waitFor()
+   assert.equal(await p.locator('#assign-cycle').inputValue(),cycle.id)
+   assert.equal(await roster.getByText('มอบหมายแล้วในรอบนี้',{exact:true}).count(),2)
+   assert.equal(await p.getByRole('button',{name:'บันทึกการมอบหมาย',exact:true}).isEnabled(),false)
    if(selfAssigned){
     await p.getByRole('button',{name:new RegExp(title)}).first().click()
     await p.getByText('เปิดรอบการนิเทศที่คุณได้รับมอบหมายแล้ว',{exact:true}).waitFor()
